@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141519" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Malen">
+<title>Malen nach Zahlen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#141519);--ink:light-dark(#1c1b1f,#f1efe9);--mute:light-dark(#6b6872,#a5a2ab);--card:light-dark(#ffffff,#202127);--line:light-dark(#e4e1da,#33343b);--acc:#e8472b;--stage:light-dark(#ecebe6,#0d0e11)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 72px);transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:.92}
+button{font:inherit;color:inherit;cursor:pointer}
+.hidden{display:none!important}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.scr{overflow-y:auto;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 28px)}
+.wrap{width:100%;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.ghead{display:flex;align-items:center;gap:8px}
+.ghead h1{flex:1}
+h1{font:800 36px/1.05 Outfit,system-ui,sans-serif;margin:0;letter-spacing:-.01em}
+.hero{position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:var(--card)}
+.hero canvas{width:100%;height:100%;display:block}
+.sub{margin:0;color:var(--mute)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border-radius:16px;border:0;font-weight:700;font-size:17px;padding:0 20px;text-align:center}
+.primary{background:var(--acc);color:#fff}
+.ghost{background:var(--card);border:1.5px solid var(--line)}
+.danger{color:#d12c1a}
+.btn:focus-visible,.ic:focus-visible,.sw:focus-visible,.seg button:focus-visible,.card button:focus-visible,.newtile:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--stage);border-radius:14px;padding:4px;gap:4px}
+.seg button{min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:700}
+.seg button.on{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.ic{width:44px;height:44px;border-radius:12px;border:0;background:transparent;display:grid;place-items:center;flex:none}
+.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ic.on{background:var(--acc);color:#fff}
+</style>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.card .open{display:block;width:100%;aspect-ratio:1;border:0;padding:0;background:var(--stage);position:relative}
+.card img{width:100%;height:100%;object-fit:contain;display:block}
+.badge{position:absolute;left:8px;bottom:8px;background:rgba(20,20,24,.78);color:#fff;font:700 13px Outfit,sans-serif;padding:3px 8px;border-radius:8px}
+.pbar{height:4px;background:var(--line)}
+.pbar i{display:block;height:100%;background:var(--acc)}
+.meta{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 2px 12px;font-size:13px;color:var(--mute)}
+.newtile{aspect-ratio:auto;min-height:150px;border:2px dashed var(--line);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:700;color:var(--acc);cursor:pointer;background:transparent}
+.newtile svg{width:38px;height:38px;stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round}
+.empty{color:var(--mute);text-align:center;padding:30px 10px}
+</style>
+<section id="gallery" class="screen scr">
+  <div class="wrap">
+    <div class="ghead">
+      <h1>Meine Bilder</h1>
+      <button id="gMenu" class="ic" aria-label="Sicherung und Speicher"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
+    </div>
+    <div id="heroBox" class="hero hidden"><canvas id="heroCv"></canvas></div>
+    <p id="heroTxt" class="sub hidden">Wähle ein Foto aus deiner Mediathek. Es wird in nummerierte Flächen zerlegt, die du Farbe für Farbe freilegst. Alle Vorlagen und fertigen Werke landen hier in deiner Galerie.</p>
+    <div class="seg" role="group" aria-label="Galerie">
+      <button id="tOpen" class="on">In Arbeit</button>
+      <button id="tDone">Fertig</button>
+    </div>
+    <div id="cards" class="cards"></div>
+  </div>
+</section>
+
+<style>
+#config{display:flex;flex-direction:column;gap:12px;background:var(--card);border-radius:22px;padding:16px;border:1px solid var(--line)}
+#preview{width:100%;border-radius:12px;background:var(--stage);display:block}
+.row{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;gap:12px}
+.row b{font:700 20px Outfit,sans-serif;color:var(--acc)}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:-6px 0 0}
+.info{margin:0;color:var(--mute);font-size:14px;min-height:21px}
+</style>
+<section id="setup" class="screen scr hidden">
+  <div class="wrap">
+    <div class="ghead">
+      <button id="sBack" class="ic" aria-label="Zur Galerie"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h1 style="font-size:28px">Neue Vorlage</h1>
+      <label class="ic" for="file" aria-label="Anderes Foto wählen" style="cursor:pointer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></label>
+    </div>
+    <div id="config">
+      <div class="seg" role="group" aria-label="Art der Flächen">
+        <button id="mShape" class="on">Konturen</button>
+        <button id="mGrid">Raster</button>
+      </div>
+      <canvas id="preview"></canvas>
+      <div id="shapeCtl">
+        <div class="row"><span>Detailgrad</span><b id="dVal">5</b></div>
+        <input type="range" id="detail" min="1" max="10" value="5" aria-label="Detailgrad">
+        <div class="row"><span>Große Flächen teilen</span><b id="uVal">normal</b></div>
+        <input type="range" id="split" min="0" max="5" value="3" aria-label="Große Flächen teilen">
+      </div>
+      <div id="gridCtl" class="hidden">
+        <div class="row"><span>Zellen pro Zeile</span><b id="colsVal">40</b></div>
+        <input type="range" id="cols" min="8" max="150" value="40" aria-label="Zellen pro Zeile">
+      </div>
+      <div class="row"><span>Anzahl Farben</span><b id="kVal">16</b></div>
+      <input type="range" id="k" min="3" max="36" value="16" aria-label="Anzahl Farben">
+      <p class="info" id="info"></p>
+      <button id="start" class="btn primary">In Galerie speichern &amp; malen</button>
+    </div>
+  </div>
+</section>
+
+<style>
+#game header{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 10px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
+.prog{flex:1;display:flex;align-items:center;gap:10px;padding:0 6px}
+.bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#progBar{height:100%;width:0;background:var(--acc);transition:width .3s}
+#progTxt{font:700 15px Outfit,sans-serif;width:44px;text-align:right}
+#stage{flex:1;position:relative;background:var(--stage);overflow:hidden}
+#board{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#palette{display:flex;gap:8px;overflow-x:auto;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);background:var(--bg);border-top:1px solid var(--line);scroll-snap-type:x proximity;scrollbar-width:none}
+#palette::-webkit-scrollbar{display:none}
+.sw{flex:none;width:54px;height:62px;border-radius:14px;border:2px solid var(--line);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 18px Outfit,sans-serif;padding:0;scroll-snap-align:center;transition:transform .15s}
+.sw small{font:600 10px -apple-system,system-ui,sans-serif;opacity:.8}
+.sw.sel{transform:translateY(-4px);border-color:var(--ink);box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.sw.done{display:none}
+.sw .pb{position:absolute;left:6px;right:6px;bottom:4px;height:3px;border-radius:2px;background:rgba(127,127,127,.35);overflow:hidden}
+.sw .pb i{display:block;height:100%;background:currentColor}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);padding:24px}
+.fixed{position:fixed;z-index:20}
+.dlg{background:var(--card);border-radius:22px;padding:22px;max-width:360px;width:100%;display:flex;flex-direction:column;gap:10px;text-align:center;max-height:90vh;overflow:auto}
+.dlg h2{font:800 26px/1.15 Outfit,sans-serif;margin:0}
+.dlg p{margin:0 0 4px;color:var(--mute)}
+</style>
+<section id="game" class="screen hidden">
+  <header>
+    <button id="back" class="ic" aria-label="Zur Galerie"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="prog"><div class="bar"><div id="progBar"></div></div><span id="progTxt">0 %</span></div>
+    <button id="find" class="ic" aria-label="Nächste Fläche finden"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></svg></button>
+    <button id="brush" class="ic" aria-label="Wischen zum Malen"><svg viewBox="0 0 24 24"><path d="M4 20c3 0 5-1.5 5-4a2.5 2.5 0 0 0-5 0c0 1.5-.5 3-1 4h1z"/><path d="M9.5 14.5L20 4"/></svg></button>
+    <button id="peek" class="ic" aria-label="Original zeigen (gedrückt halten)"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </header>
+  <div id="stage">
+    <canvas id="board"></canvas>
+    <div id="done" class="overlay hidden">
+      <div class="dlg">
+        <h2>Geschafft!</h2>
+        <p>Dein Werk liegt jetzt unter „Fertig“ in der Galerie.</p>
+        <button id="doneSave" class="btn primary">Als Bild speichern</button>
+        <button id="doneReplay" class="btn ghost">Zeitraffer nochmal</button>
+        <button id="doneView" class="btn ghost">Bild ansehen</button>
+        <button id="doneGal" class="btn ghost">Zur Galerie</button>
+      </div>
+    </div>
+  </div>
+  <nav id="palette" aria-label="Farben"></nav>
+</section>
+
+<div id="sheet" class="overlay fixed hidden"><div class="dlg" id="sheetDlg"></div></div>
+<div id="busy" class="overlay fixed hidden"><div class="dlg"><h2 id="busyTxt">Lädt …</h2></div></div>
+<div id="toast"></div>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="backupFile" accept=".json,application/json" hidden>
+
+<script>
+{
+const $ = s => document.getElementById(s);
+const OLDKEY = 'mnz-save-v1';
+const MAX = { grid: 1600, shape: 900 };
+const LINE = [92, 88, 100];
+const ACC = [232, 71, 43];
+
+let mode = 'shape';
+let origImg = null, cache = {};
+let src = null, srcData = null, srcURL = null;
+let pend = null, G = null;
+let reveal = null, rctx = null, rdata = null, TINT = [], HL = [];
+let mask = null, mctx = null, mdata = null, hlCv = null, hlPat = null, hlDpr = 0;
+let sel = -1, brush = false, peek = false, flash = null;
+const view = { s: 1, x: 0, y: 0 };
+const board = $('board'), bctx = board.getContext('2d');
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+/* ---------- colour helpers ---------- */
+const LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+const f3 = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+function toLab(r, g, b, out, o) {
+  const R = LIN[Math.round(r)], Gc = LIN[Math.round(g)], B = LIN[Math.round(b)];
+  const x = f3((R * 0.4124 + Gc * 0.3576 + B * 0.1805) / 0.95047);
+  const y = f3(R * 0.2126 + Gc * 0.7152 + B * 0.0722);
+  const z = f3((R * 0.0193 + Gc * 0.1192 + B * 0.9505) / 1.08883);
+  out[o] = 116 * y - 16; out[o + 1] = 500 * (x - y); out[o + 2] = 200 * (y - z);
+}
+const lum = c => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+const css = c => `rgb(${c.r},${c.g},${c.b})`;
+
+function kmeans(lab, n, K) {
+  K = Math.max(1, Math.min(K, n));
+  let seed = 987654321;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const C = [];
+  const dist = (i, c) => { const a = lab[i*3]-c[0], b = lab[i*3+1]-c[1], e = lab[i*3+2]-c[2]; return a*a + b*b + e*e; };
+  const pick = i => [lab[i*3], lab[i*3+1], lab[i*3+2]];
+  C.push(pick(Math.floor(rnd() * n)));
+  const D = new Float64Array(n).fill(Infinity);
+  while (C.length < K) {
+    let sum = 0; const last = C[C.length - 1];
+    for (let i = 0; i < n; i++) { const v = dist(i, last); if (v < D[i]) D[i] = v; sum += D[i]; }
+    if (sum <= 1e-6) break;
+    let t = rnd() * sum, i = 0;
+    for (; i < n - 1; i++) { t -= D[i]; if (t <= 0) break; }
+    C.push(pick(i));
+  }
+  K = C.length;
+  const labels = new Int32Array(n);
+  for (let it = 0; it < 18; it++) {
+    let changed = 0;
+    for (let i = 0; i < n; i++) {
+      let best = 0, bd = Infinity;
+      for (let k = 0; k < K; k++) { const v = dist(i, C[k]); if (v < bd) { bd = v; best = k; } }
+      if (labels[i] !== best) { changed++; labels[i] = best; }
+    }
+    const S = Array.from({ length: K }, () => [0, 0, 0, 0]);
+    for (let i = 0; i < n; i++) { const s = S[labels[i]]; s[0] += lab[i*3]; s[1] += lab[i*3+1]; s[2] += lab[i*3+2]; s[3]++; }
+    for (let k = 0; k < K; k++) if (S[k][3]) C[k] = [S[k][0]/S[k][3], S[k][1]/S[k][3], S[k][2]/S[k][3]];
+    if (it > 0 && changed === 0) break;
+  }
+  return { labels, K, C };
+}
+
+/* ---------- grid analysis ---------- */
+function bounds(w, h, cols, rows) {
+  const xb = new Int32Array(cols + 1), yb = new Int32Array(rows + 1);
+  for (let i = 0; i <= cols; i++) xb[i] = Math.round(i * w / cols);
+  for (let j = 0; j <= rows; j++) yb[j] = Math.round(j * h / rows);
+  return { xb, yb };
+}
+function analyzeGrid(colsWanted, K) {
+  const w = src.width, h = src.height;
+  const cols = Math.max(2, Math.min(colsWanted, w));
+  const rows = Math.max(2, Math.min(Math.round(cols * h / w), h));
+  const { xb, yb } = bounds(w, h, cols, rows);
+  const d = srcData.data, n = cols * rows;
+  const rgb = new Float32Array(n * 3);
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+    let r = 0, g = 0, b = 0, c = 0;
+    const x0 = xb[cx], x1 = xb[cx + 1];
+    for (let y = yb[cy]; y < yb[cy + 1]; y++) {
+      let p = (y * w + x0) * 4;
+      for (let x = x0; x < x1; x++, p += 4) { r += d[p]; g += d[p+1]; b += d[p+2]; c++; }
+    }
+    const i = (cy * cols + cx) * 3;
+    rgb[i] = r / c; rgb[i+1] = g / c; rgb[i+2] = b / c;
+  }
+  const lab = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) toLab(rgb[i*3], rgb[i*3+1], rgb[i*3+2], lab, i*3);
+  const km = kmeans(lab, n, K);
+  const acc = Array.from({ length: km.K }, (_, k) => ({ r: 0, g: 0, b: 0, count: 0, L: 0, k }));
+  for (let i = 0; i < n; i++) { const a = acc[km.labels[i]]; a.r += rgb[i*3]; a.g += rgb[i*3+1]; a.b += rgb[i*3+2]; a.L += lab[i*3]; a.count++; }
+  const used = acc.filter(a => a.count > 0).sort((a, b) => b.L / b.count - a.L / a.count);
+  const remap = new Int32Array(km.K).fill(-1);
+  const palette = used.map((a, i) => { remap[a.k] = i; return { r: Math.round(a.r/a.count), g: Math.round(a.g/a.count), b: Math.round(a.b/a.count), count: a.count }; });
+  const color = new Uint8Array(n);
+  for (let i = 0; i < n; i++) color[i] = remap[km.labels[i]];
+  return { mode: 'grid', key: `g${cols}/${K}`, cols, rows, xb, yb, color, n, palette };
+}
+
+/* ---------- contour analysis ---------- */
+function blur(ch, w, h, r) {
+  const t = new Float32Array(ch.length), k = 2 * r + 1;
+  for (let it = 0; it < 2; it++) {
+    for (let y = 0; y < h; y++) {
+      const row = y * w; let acc = 0;
+      for (let x = -r; x <= r; x++) acc += ch[row + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) {
+        t[row + x] = acc / k;
+        acc += ch[row + Math.min(w - 1, x + r + 1)] - ch[row + Math.max(0, x - r)];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let y = -r; y <= r; y++) acc += t[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) {
+        ch[y * w + x] = acc / k;
+        acc += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x];
+      }
+    }
+  }
+}
+function majority(col, w, h, K) {
+  const out = new Uint8Array(col.length), cnt = new Int32Array(K);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let best = col[y * w + x], bc = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = Math.min(h - 1, Math.max(0, y + dy));
+      for (let dx = -1; dx <= 1; dx++) {
+        const l = col[yy * w + Math.min(w - 1, Math.max(0, x + dx))];
+        const v = ++cnt[l]; if (v > bc) { bc = v; best = l; }
+      }
+    }
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = Math.min(h - 1, Math.max(0, y + dy));
+      for (let dx = -1; dx <= 1; dx++) cnt[col[yy * w + Math.min(w - 1, Math.max(0, x + dx))]] = 0;
+    }
+    out[y * w + x] = best;
+  }
+  col.set(out);
+}
+
+// distance of every pixel to the edge of its area (chamfer approximation)
+function distT(reg, w, h) {
+  const N = w * h, dt = new Float32Array(N), S2 = 1.4142;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x, r = reg[p];
+    dt[p] = (x === 0 || y === 0 || x === w - 1 || y === h - 1 || reg[p-1] !== r || reg[p+1] !== r || reg[p-w] !== r || reg[p+w] !== r) ? 1 : 1e9;
+  }
+  for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) {
+    const p = y * w + x;
+    dt[p] = Math.min(dt[p], dt[p-1] + 1, dt[p-w] + 1, dt[p-w-1] + S2, dt[p-w+1] + S2);
+  }
+  for (let y = h - 2; y >= 0; y--) for (let x = w - 2; x > 0; x--) {
+    const p = y * w + x;
+    dt[p] = Math.min(dt[p], dt[p+1] + 1, dt[p+w] + 1, dt[p+w+1] + S2, dt[p+w-1] + S2);
+  }
+  return dt;
+}
+
+// smooth outlines: trace the borders between areas on the pixel-corner grid,
+// simplify the staircase and round it off, so lines can be drawn anti-aliased
+function buildChains(reg, w, h) {
+  const W1 = w + 1;
+  const visV = new Uint8Array(W1 * (h + 1)), visH = new Uint8Array(W1 * (h + 1));
+  // edge exists in direction d (0 up, 1 down, 2 left, 3 right) from corner (x, y)
+  const has = (d, x, y) => {
+    if (d === 0) return y > 0 && x > 0 && x < w && reg[(y-1)*w + x-1] !== reg[(y-1)*w + x];
+    if (d === 1) return y < h && x > 0 && x < w && reg[y*w + x-1] !== reg[y*w + x];
+    if (d === 2) return x > 0 && y > 0 && y < h && reg[(y-1)*w + x-1] !== reg[y*w + x-1];
+    return x < w && y > 0 && y < h && reg[(y-1)*w + x] !== reg[y*w + x];
+  };
+  const seen = (d, x, y) => d === 0 ? visV[(y-1)*W1 + x] : d === 1 ? visV[y*W1 + x] : d === 2 ? visH[y*W1 + x-1] : visH[y*W1 + x];
+  const mark = (d, x, y) => { if (d === 0) visV[(y-1)*W1 + x] = 1; else if (d === 1) visV[y*W1 + x] = 1; else if (d === 2) visH[y*W1 + x-1] = 1; else visH[y*W1 + x] = 1; };
+  const pair = (d, x, y) => {
+    if (d === 0) return [reg[(y-1)*w + x-1], reg[(y-1)*w + x]];
+    if (d === 1) return [reg[y*w + x-1], reg[y*w + x]];
+    if (d === 2) return [reg[(y-1)*w + x-1], reg[y*w + x-1]];
+    return [reg[(y-1)*w + x], reg[y*w + x]];
+  };
+  const DX = [0, 0, -1, 1], DY = [-1, 1, 0, 0];
+  const deg = (x, y) => has(0, x, y) + has(1, x, y) + has(2, x, y) + has(3, x, y);
+  const chains = [];
+  function walk(x, y, d) {
+    const [a, b] = pair(d, x, y), pts = [x, y];
+    const sx = x, sy = y;
+    for (;;) {
+      mark(d, x, y); x += DX[d]; y += DY[d]; pts.push(x, y);
+      if ((x === sx && y === sy) || deg(x, y) !== 2) break;
+      let nd = -1;
+      for (let k = 0; k < 4; k++) if (has(k, x, y) && !seen(k, x, y)) { nd = k; break; }
+      if (nd < 0) break;
+      d = nd;
+    }
+    const closed = x === sx && y === sy && deg(sx, sy) === 2;
+    chains.push({ a, b, closed, pts: smoothPts(pts, closed) });
+  }
+  for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) {
+    const g = deg(x, y);
+    if (g === 0 || g === 2) continue;
+    for (let d = 0; d < 4; d++) if (has(d, x, y) && !seen(d, x, y)) walk(x, y, d);
+  }
+  for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) {   // closed loops
+    for (let d = 1; d <= 3; d += 2) if (has(d, x, y) && !seen(d, x, y)) walk(x, y, d);
+  }
+  // pieces of the picture's frame, so every area forms closed loops (never drawn as lines)
+  const per = [];   // [x0, y0, x1, y1, region] for each unit edge, clockwise
+  for (let x = 0; x < w; x++) per.push([x, 0, x + 1, 0, reg[x]]);
+  for (let y = 0; y < h; y++) per.push([w, y, w, y + 1, reg[y*w + w-1]]);
+  for (let x = w; x > 0; x--) per.push([x, h, x - 1, h, reg[(h-1)*w + x-1]]);
+  for (let y = h; y > 0; y--) per.push([0, y, 0, y - 1, reg[(y-1)*w]]);
+  let st = per.findIndex((e, i) => e[4] !== per[(i + per.length - 1) % per.length][4]);
+  if (st < 0) chains.push({ a: per[0][4], b: per[0][4], closed: true, border: true, pts: new Float32Array([0, 0, w, 0, w, h, 0, h]) });
+  else {
+    let cur = null;
+    for (let j = 0; j < per.length; j++) {
+      const e = per[(st + j) % per.length];
+      if (!cur || cur.a !== e[4]) { if (cur) chains.push(cur); cur = { a: e[4], b: e[4], closed: false, border: true, list: [e[0], e[1]] }; }
+      cur.list.push(e[2], e[3]);
+    }
+    chains.push(cur);
+    for (const c of chains) if (c.list) { c.pts = new Float32Array(c.list); delete c.list; }
+  }
+  return chains;
+}
+function smoothPts(p0, closed) {
+  // average the pixel staircase along the line, then Douglas-Peucker and two rounds of corner cutting
+  const n0 = p0.length / 2, u = closed ? n0 - 1 : n0, win = 5;
+  const p = new Float32Array(p0.length);
+  for (let i = 0; i < u; i++) {
+    const W = closed ? Math.min(win, Math.floor((u - 1) / 2)) : Math.min(win, i, u - 1 - i);
+    let sx = 0, sy = 0, ws = 0;
+    for (let k = -W; k <= W; k++) {
+      const j = closed ? (i + k + u) % u : i + k, wt = W + 1 - Math.abs(k);
+      sx += p0[j*2] * wt; sy += p0[j*2+1] * wt; ws += wt;
+    }
+    p[i*2] = sx / ws; p[i*2+1] = sy / ws;
+  }
+  if (closed) { p[u*2] = p[0]; p[u*2+1] = p[1]; }
+  const n = n0;
+  let keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1;
+  const eps = 0.6, st = [[0, n - 1]];
+  if (closed && n > 3) { const m = n >> 1; keep[m] = 1; st.pop(); st.push([0, m], [m, n - 1]); }
+  while (st.length) {
+    const [i0, i1] = st.pop();
+    const x0 = p[i0*2], y0 = p[i0*2+1], x1 = p[i1*2], y1 = p[i1*2+1];
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+    let md = 0, mi = -1;
+    for (let i = i0 + 1; i < i1; i++) {
+      const dd = Math.abs((p[i*2] - x0) * dy - (p[i*2+1] - y0) * dx) / L;
+      if (dd > md) { md = dd; mi = i; }
+    }
+    if (md > eps) { keep[mi] = 1; st.push([i0, mi], [mi, i1]); }
+  }
+  let q = [];
+  for (let i = 0; i < n; i++) if (keep[i]) q.push(p[i*2], p[i*2+1]);
+  if (closed) q.length -= 2;   // last point repeats the first
+  for (let it = 0; it < 2; it++) {
+    const m = q.length / 2;
+    if (m < 3) break;
+    const r = [];
+    if (!closed) r.push(q[0], q[1]);
+    const last = closed ? m : m - 1;
+    for (let i = 0; i < last; i++) {
+      const j = (i + 1) % m, ax = q[i*2], ay = q[i*2+1], bx = q[j*2], by = q[j*2+1];
+      r.push(ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25, ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75);
+    }
+    if (!closed) { r.splice(2, 2); r.splice(r.length - 2, 2); r.push(q[q.length - 2], q[q.length - 1]); }
+    q = r;
+  }
+  return new Float32Array(q);
+}
+// closed outline of one area, assembled from the border pieces around it
+function regionPath(i) {
+  if (!G.rp) G.rp = [];
+  return G.rp[i] || (G.rp[i] = buildRegionPath(i));
+}
+function buildRegionPath(i) {
+  if (!G.regChains) {
+    G.regChains = Array.from({ length: G.n }, () => []);
+    G.chains.forEach((c, ci) => { G.regChains[c.a].push(ci); if (c.b !== c.a) G.regChains[c.b].push(ci); });
+  }
+  const list = G.regChains[i], ch = G.chains, path = new Path2D(), used = new Set(), ends = new Map();
+  const key = (x, y) => x + ',' + y;
+  for (const ci of list) {
+    const p = ch[ci].pts;
+    if (ch[ci].closed) {
+      path.moveTo(p[0], p[1]); for (let j = 2; j < p.length; j += 2) path.lineTo(p[j], p[j+1]); path.closePath();
+      used.add(ci); continue;
+    }
+    for (const [k, atStart] of [[key(p[0], p[1]), true], [key(p[p.length-2], p[p.length-1]), false]]) {
+      if (!ends.has(k)) ends.set(k, []); ends.get(k).push([ci, atStart]);
+    }
+  }
+  for (const c0 of list) {
+    if (used.has(c0)) continue;
+    let cur = c0, fwd = true, first = true;
+    const p0 = ch[c0].pts, startKey = key(p0[0], p0[1]);
+    for (let guard = 0; guard < 100000; guard++) {
+      used.add(cur);
+      const p = ch[cur].pts, n = p.length / 2;
+      for (let j = 0; j < n; j++) {
+        const t = fwd ? j : n - 1 - j;
+        if (first && j === 0) path.moveTo(p[t*2], p[t*2+1]); else if (j > 0) path.lineTo(p[t*2], p[t*2+1]);
+      }
+      first = false;
+      const e = fwd ? n - 1 : 0, ek = key(p[e*2], p[e*2+1]);
+      if (ek === startKey) break;
+      const nx = (ends.get(ek) || []).find(([ci]) => !used.has(ci));
+      if (!nx) break;
+      cur = nx[0]; fwd = nx[1];
+    }
+    path.closePath();
+  }
+  return path;
+}
+function chainsPath(chains, skip) {
+  const path = new Path2D();
+  for (const c of chains) {
+    if (c.border || (skip && skip(c))) continue;
+    const p = c.pts; if (p.length < 4) continue;
+    path.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) path.lineTo(p[i], p[i+1]);
+    if (c.closed) path.closePath();
+  }
+  return path;
+}
+
+// split big or stretched areas into several pieces of the same colour,
+// with gently wavy borders (seeds from k-means on the pixel positions)
+function splitLarge(reg, w, h, rc, n, T, minA) {
+  const N = w * h, out = Array.from(rc);
+  if (!T) return { rc, n };
+  const cnt = new Int32Array(n);
+  for (let p = 0; p < N; p++) cnt[reg[p]]++;
+  const start = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) start[i + 1] = start[i] + cnt[i];
+  const list = new Int32Array(N), pos = start.slice(0, n);
+  for (let p = 0; p < N; p++) list[pos[reg[p]]++] = p;
+  let seed = 424242;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const Lmax = Math.sqrt(T) * 2.2, amp = 0.22 * Math.sqrt(T), fq = 2.4 / Math.sqrt(T);
+  let next = n;
+  for (let r = 0; r < n; r++) {
+    const a = cnt[r]; if (a < 2 * minA) continue;
+    let x0 = w, x1 = 0, y0 = h, y1 = 0;
+    for (let j = start[r]; j < start[r + 1]; j++) {
+      const p = list[j], x = p % w, y = (p / w) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const ext = Math.max(x1 - x0, y1 - y0) + 1;
+    const k = Math.min(Math.max(Math.ceil(a / T), Math.ceil(ext / Lmax)), Math.floor(a / minA), 60);
+    if (k < 2) continue;
+    // seeds
+    const S = Math.min(a, 3000), sx = new Float32Array(S), sy = new Float32Array(S);
+    for (let s = 0; s < S; s++) { const p = list[start[r] + Math.floor(s * a / S)]; sx[s] = p % w; sy[s] = (p / w) | 0; }
+    const i0 = Math.floor(rnd() * S), cx = [sx[i0]], cy = [sy[i0]];
+    const D = new Float64Array(S).fill(Infinity);
+    while (cx.length < k) {
+      let sum = 0; const lx = cx[cx.length - 1], ly = cy[cy.length - 1];
+      for (let s = 0; s < S; s++) { const v = (sx[s] - lx) ** 2 + (sy[s] - ly) ** 2; if (v < D[s]) D[s] = v; sum += D[s]; }
+      let t = rnd() * sum, s = 0;
+      for (; s < S - 1; s++) { t -= D[s]; if (t <= 0) break; }
+      cx.push(sx[s]); cy.push(sy[s]);
+    }
+    const lab = new Int32Array(S);
+    for (let it = 0; it < 12; it++) {
+      for (let s = 0; s < S; s++) {
+        let b = 0, bd = Infinity;
+        for (let c = 0; c < k; c++) { const v = (sx[s] - cx[c]) ** 2 + (sy[s] - cy[c]) ** 2; if (v < bd) { bd = v; b = c; } }
+        lab[s] = b;
+      }
+      const ax = new Float64Array(k), ay = new Float64Array(k), an = new Int32Array(k);
+      for (let s = 0; s < S; s++) { ax[lab[s]] += sx[s]; ay[lab[s]] += sy[s]; an[lab[s]]++; }
+      for (let c = 0; c < k; c++) if (an[c]) { cx[c] = ax[c] / an[c]; cy[c] = ay[c] / an[c]; }
+    }
+    const ph = Array.from({ length: k }, () => [rnd() * 6.28, rnd() * 6.28]);
+    const ids = [r]; for (let c = 1; c < k; c++) { ids.push(next++); out.push(rc[r]); }
+    for (let j = start[r]; j < start[r + 1]; j++) {
+      const p = list[j], x = p % w, y = (p / w) | 0;
+      let b = 0, bd = Infinity;
+      for (let c = 0; c < k; c++) {
+        const v = Math.hypot(x - cx[c], y - cy[c]) + amp * (Math.sin(x * fq + ph[c][0]) + Math.sin(y * fq * 1.3 + ph[c][1]));
+        if (v < bd) { bd = v; b = c; }
+      }
+      reg[p] = ids[b];
+    }
+  }
+  if (next === n) return { rc, n };
+  // every piece must be one connected area: small stray bits join a neighbour
+  const comp = new Int32Array(N).fill(-1), stack = new Int32Array(N), order = new Int32Array(N);
+  const cStart = [], cLen = [], cReg = [];
+  let oc = 0, nc = 0;
+  for (let p = 0; p < N; p++) {
+    if (comp[p] >= 0) continue;
+    const r = reg[p]; let sp = 0; stack[sp++] = p; comp[p] = nc; cStart.push(oc);
+    while (sp) {
+      const q = stack[--sp]; order[oc++] = q; const x = q % w;
+      if (x > 0 && comp[q-1] < 0 && reg[q-1] === r) { comp[q-1] = nc; stack[sp++] = q - 1; }
+      if (x < w - 1 && comp[q+1] < 0 && reg[q+1] === r) { comp[q+1] = nc; stack[sp++] = q + 1; }
+      if (q >= w && comp[q-w] < 0 && reg[q-w] === r) { comp[q-w] = nc; stack[sp++] = q - w; }
+      if (q < N - w && comp[q+w] < 0 && reg[q+w] === r) { comp[q+w] = nc; stack[sp++] = q + w; }
+    }
+    cLen.push(oc - cStart[nc]); cReg.push(r); nc++;
+  }
+  const best = new Int32Array(next).fill(-1);
+  for (let c = 0; c < nc; c++) { const r = cReg[c]; if (best[r] < 0 || cLen[c] > cLen[best[r]]) best[r] = c; }
+  for (let c = 0; c < nc; c++) {
+    if (best[cReg[c]] === c) continue;
+    const r = cReg[c];
+    if (cLen[c] >= minA) { const nid = out.length; out.push(out[r]); for (let j = cStart[c]; j < cStart[c] + cLen[c]; j++) reg[order[j]] = nid; continue; }
+    const border = new Map();
+    for (let j = cStart[c]; j < cStart[c] + cLen[c]; j++) {
+      const q = order[j], x = q % w;
+      for (const nb of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q >= w ? q - w : -1, q < N - w ? q + w : -1]) {
+        if (nb < 0) continue; const o = reg[nb];
+        if (o !== r) border.set(o, (border.get(o) || 0) + (out[o] === out[r] ? 1000 : 1));
+      }
+    }
+    let to = r, bc = -1;
+    for (const [o, v] of border) if (v > bc) { bc = v; to = o; }
+    for (let j = cStart[c]; j < cStart[c] + cLen[c]; j++) reg[order[j]] = to;
+  }
+  return { rc: Uint8Array.from(out), n: out.length };
+}
+
+function analyzeShape(d, K, u = 0) {
+  const w = src.width, h = src.height, N = w * h, D = srcData.data;
+  const R = new Float32Array(N), Gc = new Float32Array(N), B = new Float32Array(N);
+  for (let i = 0; i < N; i++) { R[i] = D[i*4]; Gc[i] = D[i*4+1]; B[i] = D[i*4+2]; }
+  const rb = Math.max(1, Math.round((11 - d) * 0.4 * Math.max(w, h) / 900));
+  blur(R, w, h, rb); blur(Gc, w, h, rb); blur(B, w, h, rb);
+
+  // colour clusters from a sample of blurred pixels
+  const S = Math.min(N, 24000), samp = new Float32Array(S * 3);
+  for (let s = 0; s < S; s++) { const i = Math.floor(s * N / S); toLab(R[i], Gc[i], B[i], samp, s * 3); }
+  const km = kmeans(samp, S, K), C = km.C, Kc = km.K;
+  const col = new Uint8Array(N), lab = new Float32Array(3);
+  for (let i = 0; i < N; i++) {
+    toLab(R[i], Gc[i], B[i], lab, 0);
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < Kc; k++) {
+      const a = lab[0]-C[k][0], b = lab[1]-C[k][1], e = lab[2]-C[k][2], v = a*a + b*b + e*e;
+      if (v < bd) { bd = v; best = k; }
+    }
+    col[i] = best;
+  }
+  majority(col, w, h, Kc); majority(col, w, h, Kc);
+
+  // connected regions
+  const reg = new Int32Array(N).fill(-1), stack = new Int32Array(N);
+  const area = [], rc = [];
+  let nr = 0;
+  for (let p = 0; p < N; p++) {
+    if (reg[p] >= 0) continue;
+    const c = col[p]; let sp = 0, a = 0;
+    stack[sp++] = p; reg[p] = nr;
+    while (sp) {
+      const q = stack[--sp]; a++;
+      const x = q % w;
+      if (x > 0 && reg[q-1] < 0 && col[q-1] === c) { reg[q-1] = nr; stack[sp++] = q - 1; }
+      if (x < w - 1 && reg[q+1] < 0 && col[q+1] === c) { reg[q+1] = nr; stack[sp++] = q + 1; }
+      if (q >= w && reg[q-w] < 0 && col[q-w] === c) { reg[q-w] = nr; stack[sp++] = q - w; }
+      if (q < N - w && reg[q+w] < 0 && col[q+w] === c) { reg[q+w] = nr; stack[sp++] = q + w; }
+    }
+    area.push(a); rc.push(c); nr++;
+  }
+
+  // adjacency with shared border length
+  const adj = Array.from({ length: nr }, () => new Map());
+  const edge = (a, b) => { adj[a].set(b, (adj[a].get(b) || 0) + 1); adj[b].set(a, (adj[b].get(a) || 0) + 1); };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x, r = reg[p];
+    if (x < w - 1 && reg[p+1] !== r) edge(r, reg[p+1]);
+    if (y < h - 1 && reg[p+w] !== r) edge(r, reg[p+w]);
+  }
+  const parent = new Int32Array(nr); for (let i = 0; i < nr; i++) parent[i] = i;
+  function merge(a, b) {
+    for (const [n, c] of adj[a]) {
+      if (n === b) continue;
+      adj[b].set(n, (adj[b].get(n) || 0) + c);
+      const mn = adj[n]; mn.delete(a); mn.set(b, (mn.get(b) || 0) + c);
+    }
+    adj[b].delete(a); area[b] += area[a]; parent[a] = b; adj[a] = null;
+  }
+  const minA = Math.max(10, N / (150 * Math.pow(1.627, d - 1)));
+  const order = Array.from({ length: nr }, (_, i) => i).filter(i => area[i] < minA).sort((a, b) => area[a] - area[b]);
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = false;
+    for (const a of order) {
+      if (parent[a] !== a || area[a] >= minA) continue;
+      let best = -1, bc = -1;
+      for (const [n, c] of adj[a]) if (c > bc) { bc = c; best = n; }
+      if (best < 0) continue;
+      merge(a, best); changed = true;
+    }
+    if (!changed) break;
+  }
+  // thin slivers (halos along edges) are hard to tap: merge them into a neighbour
+  {
+    const rootOf = new Int32Array(nr);
+    for (let i = 0; i < nr; i++) { let x = i; while (parent[x] !== x) x = parent[x]; rootOf[i] = x; }
+    const rr = new Int32Array(N);
+    for (let p = 0; p < N; p++) rr[p] = rootOf[reg[p]];
+    const dt0 = distT(rr, w, h), maxR = new Float32Array(nr);
+    for (let p = 0; p < N; p++) if (dt0[p] > maxR[rr[p]]) maxR[rr[p]] = dt0[p];
+    const thinR = 1.5 + (10 - d) * 0.35;
+    const thin = [];
+    for (let i = 0; i < nr; i++) if (parent[i] === i && maxR[i] < thinR) thin.push(i);
+    thin.sort((a, b) => maxR[a] - maxR[b]);
+    for (const a of thin) {
+      if (parent[a] !== a) continue;
+      let best = -1, bc = -1;
+      for (const [n, c] of adj[a]) if (c > bc) { bc = c; best = n; }
+      if (best >= 0) merge(a, best);
+    }
+  }
+  // neighbouring areas that ended up with the same colour become one
+  let again = true;
+  while (again) {
+    again = false;
+    for (let a = 0; a < nr; a++) {
+      if (parent[a] !== a) continue;
+      for (const [n] of adj[a]) {
+        if (rc[n] === rc[a]) {
+          if (area[a] >= area[n]) merge(n, a); else merge(a, n);
+          again = true; break;
+        }
+      }
+    }
+  }
+  const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const newId = new Int32Array(nr).fill(-1); let R2 = 0;
+  for (let i = 0; i < nr; i++) if (parent[i] === i) newId[i] = R2++;
+  const map = new Int32Array(nr);
+  for (let i = 0; i < nr; i++) map[i] = newId[find(i)];
+  for (let p = 0; p < N; p++) reg[p] = map[reg[p]];
+  let rcol0 = new Uint8Array(R2);
+  for (let i = 0; i < nr; i++) if (parent[i] === i) rcol0[newId[i]] = rc[i];
+  if (u > 0) { const sp = splitLarge(reg, w, h, rcol0, R2, N / (20 * Math.pow(2, u - 1)), minA); rcol0 = sp.rc; R2 = sp.n; }
+
+  // palette = average original colour of all pixels in each colour group
+  const acc = Array.from({ length: Kc }, (_, k) => ({ r: 0, g: 0, b: 0, px: 0, count: 0, k }));
+  for (let p = 0; p < N; p++) { const a = acc[rcol0[reg[p]]]; a.r += D[p*4]; a.g += D[p*4+1]; a.b += D[p*4+2]; a.px++; }
+  for (let r = 0; r < R2; r++) acc[rcol0[r]].count++;
+  const used = acc.filter(a => a.count > 0).map(a => ({ ...a, L: (() => { const o = new Float32Array(3); toLab(a.r/a.px, a.g/a.px, a.b/a.px, o, 0); return o[0]; })() }))
+    .sort((a, b) => b.L - a.L);
+  const remap = new Int32Array(Kc).fill(-1);
+  const palette = used.map((a, i) => { remap[a.k] = i; return { r: Math.round(a.r/a.px), g: Math.round(a.g/a.px), b: Math.round(a.b/a.px), count: a.count }; });
+  const color = new Uint8Array(R2);
+  for (let r = 0; r < R2; r++) color[r] = remap[rcol0[r]];
+
+  // bounding boxes and the roomiest spot of each area for its number
+  const box = new Int32Array(R2 * 4);
+  for (let r = 0; r < R2; r++) { box[r*4] = w; box[r*4+1] = h; box[r*4+2] = -1; box[r*4+3] = -1; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const r = reg[y * w + x];
+    if (x < box[r*4]) box[r*4] = x; if (y < box[r*4+1]) box[r*4+1] = y;
+    if (x > box[r*4+2]) box[r*4+2] = x; if (y > box[r*4+3]) box[r*4+3] = y;
+  }
+  const dt = distT(reg, w, h);
+  const pt = new Float32Array(R2 * 3);
+  for (let p = 0; p < N; p++) {
+    const r = reg[p];
+    if (dt[p] > pt[r*3+2]) { pt[r*3] = p % w + 0.5; pt[r*3+1] = Math.floor(p / w) + 0.5; pt[r*3+2] = dt[p]; }
+  }
+  return { mode: 'shape', key: `s${d}/${K}/${u}`, d, K, u, w, h, reg, n: R2, color, box, pt, palette, chains: buildChains(reg, w, h) };
+}
+
+/* ---------- loading images ---------- */
+function loadImg(url) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+}
+function fromImg(im, url) {
+  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0);
+  return { src: c, data: x.getImageData(0, 0, c.width, c.height), url };
+}
+function use(o) { src = o.src; srcData = o.data; srcURL = o.url; }
+async function prepareSrc(m) {
+  if (!cache[m]) {
+    let w = origImg.naturalWidth, h = origImg.naturalHeight;
+    const s = Math.min(1, MAX[m] / Math.max(w, h));
+    w = Math.max(1, Math.round(w * s)); h = Math.max(1, Math.round(h * s));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(origImg, 0, 0, w, h);
+    const url = c.toDataURL('image/jpeg', 0.9);
+    cache[m] = fromImg(await loadImg(url), url);   // work on the decoded copy so a saved game rebuilds identically
+  }
+  use(cache[m]);
+}
+
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  showScreen('setup');
+  $('info').textContent = 'Bild wird geladen …';
+  const pv = $('preview'); pv.getContext('2d').clearRect(0, 0, pv.width, pv.height);
+  try {
+    origImg = await loadImg(url); cache = {}; pend = null;
+    await prepareSrc(mode);
+    updatePreview(true);
+  } catch (err) { $('info').textContent = 'Dieses Bild konnte nicht geladen werden.'; }
+  finally { URL.revokeObjectURL(url); }
+});
+
+function setMode(m) {
+  mode = m;
+  $('mShape').classList.toggle('on', m === 'shape');
+  $('mGrid').classList.toggle('on', m === 'grid');
+  $('shapeCtl').classList.toggle('hidden', m !== 'shape');
+  $('gridCtl').classList.toggle('hidden', m !== 'grid');
+  if (origImg) prepareSrc(m).then(() => updatePreview(true));
+}
+$('mShape').addEventListener('click', () => setMode('shape'));
+$('mGrid').addEventListener('click', () => setMode('grid'));
+
+const params = () => ({ cols: +$('cols').value, d: +$('detail').value, K: +$('k').value, u: +$('split').value });
+function compute() {
+  const p = params();
+  return mode === 'shape' ? analyzeShape(p.d, p.K, p.u) : analyzeGrid(p.cols, p.K);
+}
+function wantKey() {
+  const p = params();
+  return mode === 'shape' ? `s${p.d}/${p.K}/${p.u}` : `g${Math.max(2, Math.min(p.cols, src.width))}/${p.K}`;
+}
+
+let pvTimer = 0;
+function updatePreview(now) {
+  const p = params();
+  $('colsVal').textContent = p.cols; $('kVal').textContent = p.K; $('dVal').textContent = p.d; $('uVal').textContent = p.u ? ['', 'grob', 'mittel', 'normal', 'fein', 'sehr fein'][p.u] : 'aus';
+  clearTimeout(pvTimer);
+  if (!src) return;
+  $('info').textContent = 'Berechne …';
+  pvTimer = setTimeout(() => {
+    requestAnimationFrame(() => setTimeout(() => {
+      pend = compute();
+      drawPreview(pend);
+    }, 0));
+  }, now === true ? 0 : 220);
+}
+['cols', 'k', 'detail', 'split'].forEach(id => $(id).addEventListener('input', updatePreview));
+
+function drawPreview(a) {
+  let small;
+  if (a.mode === 'grid') {
+    small = document.createElement('canvas'); small.width = a.cols; small.height = a.rows;
+    const sx = small.getContext('2d'), id = sx.createImageData(a.cols, a.rows);
+    for (let i = 0; i < a.n; i++) { const c = a.palette[a.color[i]]; id.data[i*4] = c.r; id.data[i*4+1] = c.g; id.data[i*4+2] = c.b; id.data[i*4+3] = 255; }
+    sx.putImageData(id, 0, 0);
+  } else {
+    const { w, h, reg } = a;
+    small = document.createElement('canvas'); small.width = w; small.height = h;
+    const sx = small.getContext('2d'), id = sx.createImageData(w, h), o = id.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x, c = a.palette[a.color[reg[p]]];
+      o[p*4] = c.r; o[p*4+1] = c.g; o[p*4+2] = c.b; o[p*4+3] = 255;
+    }
+    sx.putImageData(id, 0, 0);
+  }
+  const pv = $('preview'), W = pv.clientWidth || 320, dpr = devicePixelRatio || 1;
+  const H = Math.min(W * small.height / small.width, 440), Wd = H * small.width / small.height;
+  pv.style.height = H + 'px'; pv.width = W * dpr; pv.height = H * dpr;
+  const px = pv.getContext('2d');
+  px.imageSmoothingEnabled = a.mode === 'shape';
+  px.clearRect(0, 0, pv.width, pv.height);
+  px.drawImage(small, ((W - Wd) / 2) * dpr, 0, Wd * dpr, H * dpr);
+  if (a.mode === 'shape') {
+    const k = Wd * dpr / a.w;
+    px.setTransform(k, 0, 0, k, ((W - Wd) / 2) * dpr, 0);
+    px.lineWidth = 1.1 * dpr / k; px.lineJoin = 'round'; px.strokeStyle = 'rgba(30,28,34,.85)';
+    px.stroke(chainsPath(a.chains));
+    px.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  $('info').textContent = a.mode === 'grid'
+    ? `${a.cols} × ${a.rows} = ${a.n.toLocaleString('de-AT')} Zellen · ${a.palette.length} Farben`
+    : `${a.n.toLocaleString('de-AT')} Flächen · ${a.palette.length} Farben`;
+}
+
+$('start').addEventListener('click', async () => {
+  if (!src || !origImg) return;
+  use(cache[mode]);
+  if (!pend || pend.mode !== mode || pend.key !== wantKey()) pend = compute();
+  const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  makeGame(pend, cache[mode], id, Date.now());
+  sel = 0;
+  try { await dbPut('images', cache[mode].url, id); } catch (e) { toast('Speichern nicht möglich'); }
+  enterGame();
+  saveNow();
+});
+$('sBack').addEventListener('click', () => showScreen('gallery'));
+
+function makeGame(a, srcObj, id, created) {
+  G = { ...a, id, created, srcObj, img: srcObj.url, palette: a.palette.map(p => ({ ...p, rem: p.count })), filled: new Uint8Array(a.n), doneCount: 0, order: [] };
+}
+
+/* ---------- game ---------- */
+function showScreen(id) {
+  for (const s of ['gallery', 'setup', 'game']) $(s).classList.toggle('hidden', s !== id);
+  if (id === 'gallery') renderGallery();
+}
+function cellRect(i) {
+  const cx = i % G.cols, cy = (i / G.cols) | 0, x = G.xb[cx], y = G.yb[cy];
+  return [x, y, G.xb[cx + 1] - x, G.yb[cy + 1] - y];
+}
+// centre and radius of a cell or area, in image pixels
+function unitSpot(i) {
+  if (G.mode === 'grid') { const [x, y, w, h] = cellRect(i); return [x + w/2, y + h/2, Math.min(w, h) / 2]; }
+  return [G.pt[i*3], G.pt[i*3+1], Math.max(1, G.pt[i*3+2])];
+}
+
+function buildReveal() {
+  reveal = document.createElement('canvas'); reveal.width = src.width; reveal.height = src.height;
+  rctx = reveal.getContext('2d');
+  TINT = G.palette.map(p => { const v = Math.round(255 - (255 - lum(p)) * 0.22); return [v, v, v]; });
+  HL = TINT.map(t => t.map((v, j) => Math.round(v * 0.55 + ACC[j] * 0.45)));
+  if (G.mode === 'grid') {
+    rctx.fillStyle = '#fff'; rctx.fillRect(0, 0, reveal.width, reveal.height);
+    for (let i = 0; i < G.n; i++) {
+      const [x, y, w, h] = cellRect(i);
+      if (G.filled[i]) rctx.drawImage(src, x, y, w, h, x, y, w, h);
+      else { const t = TINT[G.color[i]]; rctx.fillStyle = `rgb(${t})`; rctx.fillRect(x, y, w, h); }
+    }
+  } else {
+    // painted areas are drawn along their smooth outlines on a sharper layer
+    const k = Math.min(2, 2048 / Math.max(G.w, G.h));
+    G.rk = k; reveal.width = Math.round(G.w * k); reveal.height = Math.round(G.h * k);
+    rctx.fillStyle = '#fff'; rctx.fillRect(0, 0, reveal.width, reveal.height);
+    rctx.setTransform(k, 0, 0, k, 0, 0); rctx.lineWidth = 1; rctx.lineJoin = 'round';
+    for (let i = 0; i < G.n; i++) {
+      const c = `rgb(${TINT[G.color[i]]})`, path = regionPath(i);
+      rctx.fillStyle = c; rctx.fill(path, 'evenodd'); rctx.strokeStyle = c; rctx.stroke(path);
+    }
+    rctx.setTransform(1, 0, 0, 1, 0, 0);
+    G.pat = rctx.createPattern(src, 'no-repeat');
+    if (G.doneCount >= G.n) drawAllSrc();
+    else for (let i = 0; i < G.n; i++) if (G.filled[i]) drawRegion(i);
+    mask = document.createElement('canvas'); mask.width = reveal.width; mask.height = reveal.height;
+    mctx = mask.getContext('2d'); mdata = true;
+    paintMask(0, 0, G.w - 1, G.h - 1);
+  }
+}
+function drawRegion(i) {
+  const path = regionPath(i);
+  rctx.setTransform(G.rk, 0, 0, G.rk, 0, 0);
+  rctx.fillStyle = G.pat; rctx.fill(path, 'evenodd');
+  rctx.strokeStyle = G.pat; rctx.lineWidth = 1; rctx.lineJoin = 'round'; rctx.stroke(path);
+  rctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+function drawAllSrc() { rctx.setTransform(1, 0, 0, 1, 0, 0); rctx.drawImage(src, 0, 0, reveal.width, reveal.height); }
+// mask of the not yet painted areas of the selected colour (for the check pattern)
+function paintMask() {
+  mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.clearRect(0, 0, mask.width, mask.height);
+  if (sel < 0) return;
+  mctx.setTransform(G.rk, 0, 0, G.rk, 0, 0);
+  mctx.fillStyle = '#000'; mctx.strokeStyle = '#000'; mctx.lineWidth = 0.8; mctx.lineJoin = 'round';
+  for (let i = 0; i < G.n; i++) if (!G.filled[i] && G.color[i] === sel) { const path = regionPath(i); mctx.fill(path, 'evenodd'); mctx.stroke(path); }
+  mctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function enterGame() {
+  use(G.srcObj);
+  showScreen('game');
+  if (sel < 0 || !G.palette[sel] || G.palette[sel].rem === 0) sel = nextOpen(0);
+  buildReveal();
+  buildPalette();
+  selectColor(sel, false);
+  updateProgress();
+  $('done').classList.add('hidden');
+  resize(); fitView(); draw();
+}
+
+function buildPalette() {
+  $('palette').innerHTML = G.palette.map((p, k) => {
+    const fg = lum(p) > 150 ? '#111' : '#fff';
+    return `<button class="sw" data-k="${k}" style="background:${css(p)};color:${fg}" aria-label="Farbe ${k+1}">${k+1}<small></small><span class="pb"><i></i></span></button>`;
+  }).join('');
+  G.palette.forEach((p, k) => updateSwatch(k));
+}
+$('palette').addEventListener('click', e => {
+  const b = e.target.closest('.sw'); if (b) selectColor(+b.dataset.k, true);
+});
+function updateSwatch(k) {
+  const b = $('palette').children[k]; if (!b) return;
+  const p = G.palette[k];
+  b.querySelector('small').textContent = p.rem ? p.rem : '✓';
+  b.querySelector('i').style.width = ((p.count - p.rem) / p.count * 100) + '%';
+  b.classList.toggle('done', p.rem === 0);
+}
+function selectColor(k, scroll) {
+  const changed = k !== sel;
+  sel = k;
+  [...$('palette').children].forEach((b, i) => b.classList.toggle('sel', i === k));
+  if (scroll !== false) { const b = $('palette').children[k]; b && b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }
+  if (G.mode === 'shape' && (changed || scroll === false) && mdata) paintMask(0, 0, G.w - 1, G.h - 1);
+  draw();
+}
+function nextOpen(from) {
+  const n = G.palette.length;
+  for (let j = 0; j < n; j++) { const k = (from + j) % n; if (G.palette[k].rem > 0) return k; }
+  return -1;
+}
+function updateProgress() {
+  const pct = Math.floor(G.doneCount / G.n * 100);
+  $('progBar').style.width = pct + '%';
+  $('progTxt').textContent = pct + ' %';
+}
+
+function fill(i) {
+  G.filled[i] = 1; G.doneCount++; G.order.push(i);
+  if (G.mode === 'grid') { const [x, y, w, h] = cellRect(i); rctx.drawImage(src, x, y, w, h, x, y, w, h); }
+  else { const b = G.box; drawRegion(i); paintMask(b[i*4], b[i*4+1], b[i*4+2], b[i*4+3]); G.linePath = null; }
+  const k = G.color[i]; G.palette[k].rem--;
+  updateSwatch(k); updateProgress(); scheduleSave();
+  if (G.palette[k].rem === 0) {
+    const nk = nextOpen(k + 1);
+    if (nk < 0) { selectColor(-1, false); paintAllClean(); setTimeout(celebrate, 300); }
+    else { toast(`Farbe ${k+1} fertig!`); selectColor(nk, true); }
+  }
+}
+
+function unitAt(px, py) {
+  const ix = (px - view.x) / view.s, iy = (py - view.y) / view.s;
+  if (ix < 0 || iy < 0 || ix >= src.width || iy >= src.height) return -1;
+  if (G.mode === 'shape') return G.reg[Math.floor(iy) * G.w + Math.floor(ix)];
+  let cx = Math.floor(ix * G.cols / src.width), cy = Math.floor(iy * G.rows / src.height);
+  while (cx > 0 && ix < G.xb[cx]) cx--; while (cx < G.cols - 1 && ix >= G.xb[cx + 1]) cx++;
+  while (cy > 0 && iy < G.yb[cy]) cy--; while (cy < G.rows - 1 && iy >= G.yb[cy + 1]) cy++;
+  return cy * G.cols + cx;
+}
+// a tap a little beside a small area of the selected colour still counts
+function nearSel(px, py) {
+  for (let r = 4; r <= 20; r += 4) {
+    for (let a = 0; a < 12; a++) {
+      const ang = a * Math.PI / 6 + r, u = unitAt(px + Math.cos(ang) * r, py + Math.sin(ang) * r);
+      if (u >= 0 && !G.filled[u] && G.color[u] === sel) return u;
+    }
+  }
+  return -1;
+}
+function tapAt(px, py) {
+  let i = unitAt(px, py);
+  if (sel >= 0 && G.palette[sel].rem > 0 && (i < 0 || G.filled[i] || G.color[i] !== sel)) { const j = nearSel(px, py); if (j >= 0) i = j; }
+  if (i < 0 || G.filled[i]) return;
+  const L = G.color[i];
+  if (sel < 0 || G.palette[sel].rem === 0) { selectColor(L, true); return; }
+  if (L === sel) { fill(i); draw(); }
+  else { startFlash(i); toast(`Diese Fläche ist Farbe ${L+1}`); }
+}
+function paintAt(px, py) {
+  const i = unitAt(px, py); if (i < 0 || G.filled[i] || sel < 0) return false;
+  if (G.color[i] === sel) { fill(i); return true; }
+  return false;
+}
+// briefly blink a whole cell or area grey
+function startFlash(i) {
+  flash = { i, t: performance.now() };
+  if (G.mode === 'shape') flash.path = regionPath(i);
+  animateFlash();
+}
+function animateFlash() {
+  draw();
+  if (flash && performance.now() - flash.t < 600) requestAnimationFrame(animateFlash);
+  else { flash = null; draw(); }
+}
+
+let toastT = 0;
+function toast(msg, ms) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms || 1400);
+}
+function paintAllClean() { if (G.mode === 'shape' && mdata) { drawAllSrc(); paintMask(0, 0, G.w - 1, G.h - 1); } }
+
+/* ---------- view & drawing ---------- */
+function resize() {
+  const r = board.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  board.width = Math.max(1, Math.round(r.width * dpr)); board.height = Math.max(1, Math.round(r.height * dpr));
+}
+function fitScale() {
+  const r = board.getBoundingClientRect();
+  return Math.min(r.width / src.width, r.height / src.height) * 0.94;
+}
+function maxScale() { return G.mode === 'grid' ? Math.max(fitScale() * 2, 140 / (src.width / G.cols)) : Math.max(fitScale() * 2, 16); }
+function fitView() {
+  const r = board.getBoundingClientRect(), s = fitScale();
+  view.s = s; view.x = (r.width - src.width * s) / 2; view.y = (r.height - src.height * s) / 2;
+}
+function clampView() {
+  const r = board.getBoundingClientRect();
+  view.s = Math.min(maxScale(), Math.max(fitScale() * 0.6, view.s));
+  const m = 60, w = src.width * view.s, h = src.height * view.s;
+  view.x = Math.min(r.width - m, Math.max(m - w, view.x));
+  view.y = Math.min(r.height - m, Math.max(m - h, view.y));
+}
+
+let raf = 0;
+function draw() { if (!raf) raf = requestAnimationFrame(render); }
+function render() {
+  raf = 0;
+  if (!G || !reveal) return;
+  const dpr = devicePixelRatio || 1, ctx = bctx;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, board.width, board.height);
+  ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+  ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 18 * dpr; ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, src.width, src.height);
+  ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+  ctx.imageSmoothingEnabled = G.mode === 'grid' ? view.s < 1 : true;
+  ctx.drawImage(peek ? src : reveal, 0, 0, src.width, src.height);
+  if (peek) return;
+
+  const W = board.width / dpr, H = board.height / dpr, sw = src.width, sh = src.height;
+  const ix0 = -view.x / view.s, ix1 = (W - view.x) / view.s, iy0 = -view.y / view.s, iy1 = (H - view.y) / view.s;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const font = (wt, px) => `${wt} ${px}px Outfit,-apple-system,system-ui,sans-serif`;
+
+  if (G.mode === 'grid') {
+    const cx0 = Math.max(0, Math.floor(ix0 * G.cols / sw) - 1), cx1 = Math.min(G.cols - 1, Math.ceil(ix1 * G.cols / sw) + 1);
+    const cy0 = Math.max(0, Math.floor(iy0 * G.rows / sh) - 1), cy1 = Math.min(G.rows - 1, Math.ceil(iy1 * G.rows / sh) + 1);
+    const cw = sw / G.cols, ch = sh / G.rows, cs = Math.min(cw, ch) * view.s;
+    const { xb, yb, color, filled, cols } = G;
+    if (sel >= 0) {
+      ctx.fillStyle = 'rgba(232,71,43,.30)';
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        const i = cy * cols + cx;
+        if (!filled[i] && color[i] === sel) ctx.fillRect(xb[cx], yb[cy], xb[cx+1] - xb[cx], yb[cy+1] - yb[cy]);
+      }
+    }
+    if (cs >= 7) {
+      ctx.lineWidth = 1 / view.s; ctx.strokeStyle = 'rgba(0,0,0,.16)';
+      ctx.beginPath();
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        if (!filled[cy * cols + cx]) ctx.rect(xb[cx], yb[cy], xb[cx+1] - xb[cx], yb[cy+1] - yb[cy]);
+      }
+      ctx.stroke();
+    }
+    if (cs >= 14) {
+      const base = Math.min(cw, ch);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        const i = cy * cols + cx; if (filled[i]) continue;
+        const L = color[i], num = L + 1;
+        ctx.font = font(L === sel ? 800 : 600, base * (num >= 10 ? 0.42 : 0.52));
+        ctx.fillStyle = L === sel ? '#7a1d0c' : '#55525c';
+        ctx.fillText(num, (xb[cx] + xb[cx+1]) / 2, (yb[cy] + yb[cy+1]) / 2 + base * 0.03);
+      }
+    }
+  } else {
+    if (sel >= 0 && G.palette[sel] && G.palette[sel].rem > 0) drawChecker(dpr);
+    ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+    // smooth anti-aliased outlines; a line disappears once both sides are painted
+    if (!G.linePath) G.linePath = chainsPath(G.chains, c => G.filled[c.a] && G.filled[c.b]);
+    ctx.lineWidth = Math.min(3.2, Math.max(1.1, 1.8 * view.s)) / view.s;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgb(84,80,92)';
+    ctx.stroke(G.linePath);
+    const { pt, color, filled, n } = G;
+    for (let r = 0; r < n; r++) {
+      if (filled[r]) continue;
+      const x = pt[r*3], y = pt[r*3+1], rad = pt[r*3+2];
+      if (x < ix0 - rad || x > ix1 + rad || y < iy0 - rad || y > iy1 + rad) continue;
+      const L = color[r], num = L + 1;
+      const fs = Math.min(rad * (num >= 10 ? 1.05 : 1.35) * view.s, 22);
+      if (fs < 7) continue;
+      ctx.font = font(L === sel ? 800 : 600, fs / view.s);
+      ctx.fillStyle = L === sel ? '#7a1d0c' : '#55525c';
+      ctx.fillText(num, x, y + fs * 0.04 / view.s);
+    }
+  }
+  if (flash) {
+    const t = (performance.now() - flash.t) / 600, a = t < 1 ? Math.sin(Math.PI * t) * 0.7 : 0;
+    if (a > 0) {
+      ctx.globalAlpha = a;
+      if (G.mode === 'grid') { const [x, y, w, h] = cellRect(flash.i); ctx.fillStyle = '#6b6872'; ctx.fillRect(x, y, w, h); }
+      else if (flash.path) { ctx.fillStyle = '#6b6872'; ctx.fill(flash.path, 'evenodd'); }
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (fx) drawFx(dpr);
+}
+
+// blue / light-blue check pattern over the areas of the selected colour, constant size on screen
+function drawChecker(dpr) {
+  if (!hlCv) hlCv = document.createElement('canvas');
+  if (hlCv.width !== board.width || hlCv.height !== board.height) { hlCv.width = board.width; hlCv.height = board.height; }
+  const hc = hlCv.getContext('2d');
+  if (!hlPat || hlDpr !== dpr) {
+    const q = Math.round(5 * dpr), pc = document.createElement('canvas'); pc.width = pc.height = q * 2;
+    const x = pc.getContext('2d');
+    x.fillStyle = '#cfe0fb'; x.fillRect(0, 0, q * 2, q * 2);
+    x.fillStyle = '#7ea6ea'; x.fillRect(0, 0, q, q); x.fillRect(q, q, q, q);
+    hlPat = hc.createPattern(pc, 'repeat'); hlDpr = dpr;
+  }
+  hc.globalCompositeOperation = 'source-over';
+  hc.setTransform(1, 0, 0, 1, 0, 0); hc.clearRect(0, 0, hlCv.width, hlCv.height);
+  hc.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+  hc.imageSmoothingEnabled = true;
+  hc.drawImage(mask, 0, 0, src.width, src.height);
+  hc.setTransform(1, 0, 0, 1, 0, 0);
+  hc.globalCompositeOperation = 'source-in';
+  hc.fillStyle = hlPat; hc.fillRect(0, 0, hlCv.width, hlCv.height);
+  hc.globalCompositeOperation = 'source-over';
+  bctx.setTransform(1, 0, 0, 1, 0, 0);
+  bctx.drawImage(hlCv, 0, 0);
+}
+
+/* ---------- reward: time-lapse of the painting, then a shimmer, stars and confetti ---------- */
+let replaying = false, skipReplay = false, fx = null;
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+async function celebrate() {
+  if (replaying) return;
+  await saveNow();
+  replaying = true; skipReplay = false;
+  $('done').classList.add('hidden');
+  resize(); fitView();
+  const n = G.n, seen = new Uint8Array(n), seq = [];
+  for (const i of G.order || []) if (i >= 0 && i < n && !seen[i]) { seen[i] = 1; seq.push(i); }
+  const rest = [];
+  for (let i = 0; i < n; i++) if (!seen[i]) rest.push(i);
+  rest.sort((a, b) => G.color[a] - G.color[b] || a - b);
+  seq.push(...rest);
+  const keepSel = sel; sel = -1;
+  const doneKeep = G.doneCount;
+  G.filled.fill(0); G.linePath = null; G.doneCount = 0;
+  buildReveal();
+  G.doneCount = doneKeep;
+  toast('Zeitraffer – tippen zum Überspringen', 1800);
+  const t0 = performance.now(), dur = Math.min(6000, Math.max(3000, n * 10));
+  let k = 0;
+  await new Promise(res => {
+    (function step() {
+      const target = skipReplay ? n : Math.min(n, Math.ceil(n * ease((performance.now() - t0) / dur)));
+      while (k < target) {
+        const i = seq[k++]; G.filled[i] = 1;
+        if (G.mode === 'grid') { const [x, y, w, h] = cellRect(i); rctx.drawImage(src, x, y, w, h, x, y, w, h); }
+        else drawRegion(i);
+      }
+      G.linePath = null;
+      render();
+      if (k < n) requestAnimationFrame(step); else res();
+    })();
+  });
+  if (G.mode === 'shape') { drawAllSrc(); paintMask(0, 0, G.w - 1, G.h - 1); }
+  else { rctx.drawImage(src, 0, 0); }
+  sel = keepSel < 0 ? -1 : keepSel;
+  await sparkle();
+  replaying = false;
+  $('done').classList.remove('hidden');
+}
+function sparkle() {
+  return new Promise(res => {
+    const r = board.getBoundingClientRect();
+    const ix = view.x, iy = view.y, iw = src.width * view.s, ih = src.height * view.s;
+    const cols = G.palette.map(css).concat(['#ffffff', '#ffd84a', '#e8472b']);
+    const P = [];
+    for (let i = 0; i < 80; i++) P.push({ star: true, x: ix + Math.random() * iw, y: iy + Math.random() * ih, d: 0.3 + Math.random() * 1.8, s: 5 + Math.random() * 10 });
+    for (let i = 0; i < 140; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, v = 6 + Math.random() * 9;
+      P.push({ x: r.width / 2, y: iy + ih * 0.55, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5,
+        c: cols[i % cols.length], w: 6 + Math.random() * 6, h: 3 + Math.random() * 4 });
+    }
+    fx = { P, t0: performance.now(), dur: 3200, ix, iy, iw, ih, last: performance.now() };
+    (function step() {
+      render();
+      if (fx && performance.now() - fx.t0 < fx.dur) requestAnimationFrame(step);
+      else { fx = null; render(); res(); }
+    })();
+  });
+}
+function drawFx(dpr) {
+  const c = bctx, now = performance.now(), t = (now - fx.t0) / 1000, f = Math.min(3, (now - fx.last) / 16.7);
+  fx.last = now;
+  const fade = Math.min(1, (fx.dur / 1000 - t) / 0.7);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // light sweeping across the finished picture
+  const sp = t / 1.3;
+  if (sp < 1) {
+    c.save(); c.beginPath(); c.rect(fx.ix, fx.iy, fx.iw, fx.ih); c.clip();
+    const x = fx.ix - fx.iw * 0.5 + fx.iw * 2 * sp;
+    const g = c.createLinearGradient(x - 120, fx.iy, x + 120, fx.iy + 120);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(fx.ix, fx.iy, fx.iw, fx.ih); c.restore();
+  }
+  for (const p of fx.P) {
+    if (p.star) {
+      const u = (t - p.d) / 0.9; if (u <= 0 || u >= 1) continue;
+      const a = Math.sin(Math.PI * u), s = p.s * (0.6 + 0.6 * a);
+      c.globalAlpha = a * fade; c.fillStyle = '#fff'; c.shadowColor = 'rgba(255,240,180,.9)'; c.shadowBlur = 10;
+      c.beginPath();
+      c.moveTo(p.x, p.y - s); c.quadraticCurveTo(p.x, p.y, p.x + s, p.y); c.quadraticCurveTo(p.x, p.y, p.x, p.y + s);
+      c.quadraticCurveTo(p.x, p.y, p.x - s, p.y); c.quadraticCurveTo(p.x, p.y, p.x, p.y - s); c.fill();
+      c.shadowBlur = 0;
+    } else {
+      p.x += p.vx * f; p.y += p.vy * f; p.vy += 0.28 * f; p.vx *= 0.99; p.rot += p.vr * f;
+      c.globalAlpha = Math.max(0, fade);
+      c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.fillStyle = p.c;
+      c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.rot * 2)) + 1); c.restore();
+    }
+  }
+  c.globalAlpha = 1;
+}
+
+/* ---------- touch input ---------- */
+let pressT = 0;
+function cancelPress() { clearTimeout(pressT); pressT = 0; }
+const ptrs = new Map(); let gest = null;
+const rel = e => { const r = board.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function pinchInfo() {
+  const [a, b] = [...ptrs.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+}
+board.addEventListener('pointerdown', e => {
+  if (!G) return;
+  if (replaying) { skipReplay = true; if (fx) fx.dur = 0; return; }
+  board.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, rel(e));
+  if (ptrs.size === 1) {
+    const p = rel(e), u = unitAt(p.x, p.y);
+    // in the grid, a touch that starts on a cell of the selected colour keeps filling while dragging
+    const gridPaint = G.mode === 'grid' && u >= 0 && sel >= 0 && G.color[u] === sel;
+    gest = { type: 'one', sx: p.x, sy: p.y, lx: p.x, ly: p.y, moved: false, paint: (brush || gridPaint) && sel >= 0 };
+    if (gest.paint && paintAt(p.x, p.y)) draw();
+    // hold for one second: pick that area's colour
+    cancelPress();
+    if (u >= 0 && !G.filled[u]) pressT = setTimeout(() => {
+      pressT = 0;
+      if (!gest || gest.type !== 'one' || gest.moved || ptrs.size !== 1) return;
+      gest.held = true;
+      const k = G.color[u];
+      if (G.palette[k].rem > 0) { selectColor(k, true); toast(`Farbe ${k+1} gewählt`); }
+    }, 500);
+  } else if (ptrs.size === 2) {
+    cancelPress();
+    const q = pinchInfo();
+    gest = { type: 'pinch', d0: q.d, s0: view.s, ax: (q.mx - view.x) / view.s, ay: (q.my - view.y) / view.s };
+  }
+});
+board.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId) || !gest) return;
+  const p = rel(e); ptrs.set(e.pointerId, p);
+  if (gest.type === 'pinch' && ptrs.size >= 2) {
+    const q = pinchInfo();
+    view.s = gest.s0 * q.d / gest.d0; clampView();
+    view.x = q.mx - gest.ax * view.s; view.y = q.my - gest.ay * view.s;
+    clampView(); draw();
+  } else if (gest.type === 'one') {
+    if (!gest.moved && Math.hypot(p.x - gest.sx, p.y - gest.sy) > 8) { gest.moved = true; cancelPress(); }
+    if (gest.moved) {
+      if (gest.paint) {
+        const stepPx = G.mode === 'grid' ? Math.max(2, (src.width / G.cols) * view.s * 0.4) : 3;
+        const steps = Math.max(1, Math.ceil(Math.hypot(p.x - gest.lx, p.y - gest.ly) / stepPx));
+        let any = false;
+        for (let s = 1; s <= steps; s++) any = paintAt(gest.lx + (p.x - gest.lx) * s / steps, gest.ly + (p.y - gest.ly) * s / steps) || any;
+        if (any) draw();
+      } else { view.x += p.x - gest.lx; view.y += p.y - gest.ly; clampView(); draw(); }
+    }
+    gest.lx = p.x; gest.ly = p.y;
+  }
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  const p = rel(e);
+  cancelPress();
+  if (gest && gest.type === 'one' && !gest.moved && !gest.paint && !gest.held && e.type === 'pointerup') tapAt(p.x, p.y);
+  ptrs.delete(e.pointerId);
+  if (ptrs.size === 1) { const q = [...ptrs.values()][0]; gest = { type: 'one', sx: q.x, sy: q.y, lx: q.x, ly: q.y, moved: true, paint: false }; }
+  else if (ptrs.size === 0) gest = null;
+}
+board.addEventListener('pointerup', endPtr);
+board.addEventListener('pointercancel', endPtr);
+board.addEventListener('wheel', e => {
+  if (!G) return; e.preventDefault();
+  const p = rel(e), f = Math.exp(-e.deltaY * 0.0015);
+  const ax = (p.x - view.x) / view.s, ay = (p.y - view.y) / view.s;
+  view.s *= f; clampView(); view.x = p.x - ax * view.s; view.y = p.y - ay * view.s; clampView(); draw();
+}, { passive: false });
+
+/* ---------- header buttons ---------- */
+$('back').addEventListener('click', async () => {
+  if (replaying) { skipReplay = true; if (fx) fx.dur = 0; }
+  await saveNow(); showScreen('gallery');
+});
+$('brush').addEventListener('click', () => {
+  brush = !brush; $('brush').classList.toggle('on', brush);
+  toast(brush ? 'Wischen malt – zwei Finger zum Verschieben' : 'Tippen zum Malen, ziehen zum Verschieben');
+});
+const peekOn = e => { e.preventDefault(); peek = true; $('peek').classList.add('on'); draw(); };
+const peekOff = () => { if (!peek) return; peek = false; $('peek').classList.remove('on'); draw(); };
+$('peek').addEventListener('pointerdown', peekOn);
+['pointerup', 'pointerleave', 'pointercancel'].forEach(t => $('peek').addEventListener(t, peekOff));
+$('peek').addEventListener('contextmenu', e => e.preventDefault());
+
+$('find').addEventListener('click', () => {
+  if (!G) return;
+  if (sel < 0) { toast('Wähle zuerst eine Farbe'); return; }
+  const r = board.getBoundingClientRect();
+  const cxs = (r.width / 2 - view.x) / view.s, cys = (r.height / 2 - view.y) / view.s;
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < G.n; i++) {
+    if (G.filled[i] || G.color[i] !== sel) continue;
+    const [x, y] = unitSpot(i), d = (x - cxs) ** 2 + (y - cys) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  }
+  if (best < 0) return;
+  const [x, y, rad] = unitSpot(best);
+  const ts = Math.min(maxScale(), Math.max(view.s, 18 / rad));
+  const tx = r.width / 2 - x * ts, ty = r.height / 2 - y * ts;
+  const s0 = view.s, x0 = view.x, y0 = view.y, t0 = performance.now();
+  (function step() {
+    const t = Math.min(1, (performance.now() - t0) / 380), e = 1 - Math.pow(1 - t, 3);
+    view.s = s0 + (ts - s0) * e; view.x = x0 + (tx - x0) * e; view.y = y0 + (ty - y0) * e;
+    render(); if (t < 1) requestAnimationFrame(step); else startFlash(best);
+  })();
+});
+
+$('doneView').addEventListener('click', () => { $('done').classList.add('hidden'); fitView(); draw(); });
+$('doneGal').addEventListener('click', () => { $('done').classList.add('hidden'); showScreen('gallery'); });
+$('doneSave').addEventListener('click', () => exportWork());
+$('doneReplay').addEventListener('click', () => celebrate());
+
+addEventListener('resize', () => { if (G && !$('game').classList.contains('hidden')) { resize(); clampView(); draw(); } });
+
+/* ---------- local storage (IndexedDB on this device) ---------- */
+let dbp = null, memOnly = false;
+const mem = { works: new Map(), images: new Map() };
+function idb() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('malen-nach-zahlen', 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('works', { keyPath: 'id' }); d.createObjectStore('images'); };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  }).catch(e => { memOnly = true; return null; });
+  return dbp;
+}
+async function req(store, rw, f, memF) {
+  const d = await idb();
+  if (!d) return memF(mem[store]);
+  return new Promise((res, rej) => {
+    const r = f(d.transaction(store, rw ? 'readwrite' : 'readonly').objectStore(store));
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+const dbAll = s => req(s, 0, o => o.getAll(), m => [...m.values()]);
+const dbGet = (s, k) => req(s, 0, o => o.get(k), m => m.get(k));
+const dbPut = (s, v, k) => req(s, 1, o => k === undefined ? o.put(v) : o.put(v, k), m => m.set(k === undefined ? v.id : k, v));
+const dbDel = (s, k) => req(s, 1, o => o.delete(k), m => m.delete(k));
+
+/* ---------- saving progress ---------- */
+let saveT = 0, saveWarned = false;
+function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(saveNow, 700); }
+function makeThumb(clean) {
+  const s0 = G.srcObj.src, base = clean || !reveal ? s0 : reveal;
+  const s = Math.min(1, 360 / Math.max(s0.width, s0.height));
+  const c = document.createElement('canvas'); c.width = Math.round(s0.width * s); c.height = Math.round(s0.height * s);
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(base, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+function workRecord() {
+  let F = '';
+  for (let i = 0; i < G.n; i++) F += G.filled[i] ? '1' : '0';
+  const finished = G.doneCount >= G.n;
+  const rec = { id: G.id, created: G.created, updated: Date.now(), mode: G.mode, total: G.n, done: G.doneCount, finished,
+    filled: F, sel, order: G.order, thumb: makeThumb(finished) };
+  if (G.mode === 'grid') {
+    if (!G.labelStr) { let L = ''; for (let i = 0; i < G.n; i++) L += String.fromCharCode(48 + G.color[i]); G.labelStr = L; }
+    rec.data = { cols: G.cols, rows: G.rows, palette: G.palette.map(p => ({ r: p.r, g: p.g, b: p.b, count: p.count })), labels: G.labelStr };
+  } else rec.data = { d: G.d, K: G.K, u: G.u || 0, n: G.n };
+  return rec;
+}
+async function saveNow() {
+  clearTimeout(saveT);
+  if (!G || !G.id || replaying) return;
+  try { await dbPut('works', workRecord()); }
+  catch (e) { if (!saveWarned) { saveWarned = true; toast('Fortschritt kann hier nicht gespeichert werden', 2500); } }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && !$('game').classList.contains('hidden')) saveNow(); });
+
+/* ---------- opening a saved work ---------- */
+async function loadGame(id) {
+  if (G && G.id === id) { use(G.srcObj); return G; }
+  const rec = await dbGet('works', id), img = await dbGet('images', id);
+  if (!rec || typeof img !== 'string') throw new Error('missing');
+  const so = fromImg(await loadImg(img), img);
+  use(so);
+  let a;
+  if (rec.mode === 'grid') {
+    const d = rec.data, n = d.cols * d.rows, color = new Uint8Array(n);
+    for (let i = 0; i < n; i++) color[i] = d.labels.charCodeAt(i) - 48;
+    const { xb, yb } = bounds(src.width, src.height, d.cols, d.rows);
+    a = { mode: 'grid', cols: d.cols, rows: d.rows, xb, yb, color, n, palette: d.palette };
+  } else {
+    a = analyzeShape(rec.data.d, rec.data.K, rec.data.u || 0);
+    if (a.n !== rec.data.n) throw new Error('mismatch');
+  }
+  makeGame(a, so, rec.id, rec.created);
+  if (a.mode === 'grid') G.labelStr = rec.data.labels;
+  for (let i = 0; i < G.n; i++) if (rec.filled[i] === '1') { G.filled[i] = 1; G.doneCount++; G.palette[G.color[i]].rem--; }
+  G.sel0 = rec.sel ?? 0;
+  G.order = Array.isArray(rec.order) ? rec.order.filter(Number.isInteger) : [];
+  return G;
+}
+async function busy(text, fn) {
+  $('busyTxt').textContent = text; $('busy').classList.remove('hidden');
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+  try { return await fn(); } finally { $('busy').classList.add('hidden'); }
+}
+async function openWork(id) {
+  try {
+    await busy('Lädt …', () => loadGame(id));
+    sel = G.sel0 ?? 0;
+    enterGame();
+    if (G.doneCount >= G.n) toast('Fertiges Werk – zum Ansehen zoomen', 2000);
+  } catch (e) { toast('Dieses Bild konnte nicht geladen werden', 2500); }
+}
+
+/* ---------- gallery ---------- */
+let tab = 'open';
+$('tOpen').addEventListener('click', () => { tab = 'open'; renderGallery(); });
+$('tDone').addEventListener('click', () => { tab = 'done'; renderGallery(); });
+async function renderGallery() {
+  let list = [];
+  try { list = await dbAll('works'); } catch (e) {}
+  list.sort((a, b) => b.updated - a.updated);
+  const open = list.filter(w => !w.finished), fin = list.filter(w => w.finished);
+  $('tOpen').textContent = `In Arbeit (${open.length})`;
+  $('tDone').textContent = `Fertig (${fin.length})`;
+  $('tOpen').classList.toggle('on', tab === 'open'); $('tDone').classList.toggle('on', tab === 'done');
+  const empty = list.length === 0;
+  $('heroBox').classList.toggle('hidden', !empty); $('heroTxt').classList.toggle('hidden', !empty);
+  if (empty) drawHero();
+  const items = tab === 'open' ? open : fin;
+  const newTile = `<label class="newtile" for="file"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neues Bild</label>`;
+  const cards = items.map(w => {
+    const pct = Math.floor((w.done / w.total) * 100) || 0;
+    const thumb = typeof w.thumb === 'string' && w.thumb.startsWith('data:image/') ? w.thumb : '';
+    const date = new Date(w.updated).toLocaleDateString('de-AT', { day: 'numeric', month: 'short' });
+    return `<div class="card" data-id="${esc(w.id)}">
+      <button class="open" aria-label="${w.finished ? 'Ansehen' : 'Weitermalen'}">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}<span class="badge">${w.finished ? 'Fertig' : pct + ' %'}</span></button>
+      <div class="pbar"><i style="width:${pct}%"></i></div>
+      <div class="meta"><span>${esc(date)} · ${w.mode === 'grid' ? 'Raster' : 'Konturen'}</span><button class="ic more" aria-label="Optionen"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button></div>
+    </div>`;
+  }).join('');
+  $('cards').innerHTML = (tab === 'open' ? newTile : '') + cards +
+    (tab === 'done' && !fin.length ? '<p class="empty">Noch keine fertigen Werke. Male ein Bild zu Ende, dann landet es hier.</p>' : '');
+}
+$('cards').addEventListener('click', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const id = card.dataset.id;
+  if (e.target.closest('.more')) workMenu(id);
+  else if (e.target.closest('.open')) openWork(id);
+});
+
+function sheet(title, text, actions) {
+  const d = $('sheetDlg');
+  d.innerHTML = `<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}` +
+    actions.map((a, i) => `<button class="btn ${a.primary ? 'primary' : 'ghost'} ${a.danger ? 'danger' : ''}" data-i="${i}">${esc(a.label)}</button>`).join('') +
+    `<button class="btn ghost" data-i="x">Abbrechen</button>`;
+  $('sheet').classList.remove('hidden');
+  d.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('sheet').classList.add('hidden');
+    if (b.dataset.i !== 'x') actions[+b.dataset.i].fn();
+  };
+}
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').classList.add('hidden'); });
+
+async function workMenu(id) {
+  const rec = await dbGet('works', id); if (!rec) return;
+  const acts = [{ label: rec.finished ? 'Ansehen' : 'Weitermalen', primary: true, fn: () => openWork(id) }];
+  if (rec.finished) acts.push({ label: 'Zeitraffer ansehen', fn: async () => { await openWork(id); if (G && G.id === id) celebrate(); } });
+  if (rec.finished) acts.push({ label: 'Als Bild speichern', fn: () => withWork(id, exportWork) });
+  acts.push({ label: 'Malvorlage speichern (mit Nummern)', fn: () => withWork(id, exportTemplate) });
+  if (rec.done > 0) acts.push({ label: 'Neu beginnen', fn: () => sheet('Neu beginnen?', 'Alle ausgemalten Flächen dieses Bildes werden zurückgesetzt.', [{ label: 'Zurücksetzen', danger: true, fn: () => resetWork(id) }]) });
+  acts.push({ label: 'Löschen', danger: true, fn: () => sheet('Bild löschen?', 'Die Vorlage und dein Fortschritt werden von diesem Gerät entfernt. Das lässt sich nicht rückgängig machen.', [{ label: 'Endgültig löschen', danger: true, fn: () => deleteWork(id) }]) });
+  sheet(rec.finished ? 'Fertiges Werk' : `${Math.floor(rec.done / rec.total * 100)} % ausgemalt`, '', acts);
+}
+async function withWork(id, f) {
+  try { await busy('Bereite vor …', () => loadGame(id)); await f(); }
+  catch (e) { toast('Das hat nicht geklappt', 2000); }
+}
+async function resetWork(id) {
+  const rec = await dbGet('works', id); if (!rec) return;
+  rec.filled = '0'.repeat(rec.total); rec.order = []; rec.done = 0; rec.finished = false; rec.updated = Date.now(); rec.sel = 0;
+  const img = await dbGet('images', id);
+  if (typeof img === 'string') rec.thumb = await greyThumb(img);
+  if (G && G.id === id) G = null;
+  await dbPut('works', rec); tab = 'open'; renderGallery();
+}
+async function greyThumb(img) {
+  const im = await loadImg(img), s = Math.min(1, 360 / Math.max(im.naturalWidth, im.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+  const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(.35) brightness(1.5)'; x.drawImage(im, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8);
+}
+async function deleteWork(id) {
+  await dbDel('works', id); await dbDel('images', id);
+  if (G && G.id === id) G = null;
+  renderGallery(); toast('Gelöscht');
+}
+
+/* ---------- export (share sheet / download) ---------- */
+// save a file: iOS share sheet ("Bild sichern" / "In Dateien sichern"), otherwise a normal download
+async function saveFile(name, blob) {
+  const type = name.endsWith('.png') ? 'image/png' : name.endsWith('.jpg') ? 'image/jpeg' : 'application/json';
+  const file = new File([blob], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch (e) { if (e && e.name !== 'AbortError') toast('Speichern nicht möglich', 2000); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+}
+const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
+async function exportWork() {
+  const b = await toBlob(G.srcObj.src, 'image/jpeg', 0.94);
+  await saveFile(`malbild-${today()}.jpg`, b);
+}
+// printable template: outlines or grid, numbers, and a colour key
+async function exportTemplate() {
+  const pal = G.palette, P = pal.length;
+  let W, H, k, cv, x;
+  if (G.mode === 'shape') { k = Math.max(1, Math.round(2000 / Math.max(G.w, G.h))); W = G.w * k; H = G.h * k; }
+  else { k = Math.max(16, Math.min(40, Math.floor(4000 / Math.max(G.cols, G.rows)))); W = G.cols * k; H = G.rows * k; }
+  const perRow = Math.max(4, Math.min(12, Math.floor(W / 110))), swW = Math.floor((W - 40) / perRow), swH = Math.round(swW * 0.7);
+  const keyH = 40 + Math.ceil(P / perRow) * (swH + 14);
+  cv = document.createElement('canvas'); cv.width = W; cv.height = H + keyH;
+  x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  const font = px => `600 ${px}px Outfit,-apple-system,system-ui,sans-serif`;
+  if (G.mode === 'shape') {
+    const { w, h, reg, pt, color } = G;
+    x.setTransform(k, 0, 0, k, 0, 0);
+    x.lineWidth = 1.5; x.lineJoin = 'round'; x.lineCap = 'round'; x.strokeStyle = '#4a4650';
+    x.stroke(chainsPath(G.chains));
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.fillStyle = '#555';
+    for (let r = 0; r < G.n; r++) {
+      const num = color[r] + 1, fs = Math.min(pt[r * 3 + 2] * (num >= 10 ? 1.05 : 1.35), 14) * k;
+      if (fs < 7) continue;
+      x.font = font(fs); x.fillText(num, pt[r * 3] * k, pt[r * 3 + 1] * k);
+    }
+  } else {
+    x.strokeStyle = '#999'; x.lineWidth = 1; x.beginPath();
+    for (let i = 0; i <= G.cols; i++) { x.moveTo(i * k + .5, 0); x.lineTo(i * k + .5, H); }
+    for (let j = 0; j <= G.rows; j++) { x.moveTo(0, j * k + .5); x.lineTo(W, j * k + .5); }
+    x.stroke();
+    x.fillStyle = '#555';
+    for (let i = 0; i < G.n; i++) {
+      const num = G.color[i] + 1; x.font = font(k * (num >= 10 ? 0.42 : 0.52));
+      x.fillText(num, (i % G.cols + .5) * k, (((i / G.cols) | 0) + .5) * k);
+    }
+  }
+  pal.forEach((p, i) => {
+    const cx = 20 + (i % perRow) * swW, cy = H + 30 + Math.floor(i / perRow) * (swH + 14);
+    x.fillStyle = css(p); x.fillRect(cx + 4, cy, swW - 8, swH);
+    x.strokeStyle = '#ccc'; x.strokeRect(cx + 4.5, cy + .5, swW - 9, swH - 1);
+    x.fillStyle = lum(p) > 150 ? '#111' : '#fff'; x.font = `700 ${Math.round(swH * 0.42)}px Outfit,sans-serif`;
+    x.fillText(i + 1, cx + swW / 2, cy + swH / 2);
+  });
+  const b = await toBlob(cv, 'image/png');
+  await saveFile(`malvorlage-${today()}.png`, b);
+}
+
+/* ---------- backup ---------- */
+$('gMenu').addEventListener('click', () => {
+  sheet('Speicher & Sicherung',
+    'Deine Vorlagen und Werke liegen nur auf diesem Gerät, im Speicher dieser App. Wenn du die App vom Home-Bildschirm löschst, sind sie weg – speichere darum ab und zu eine Sicherung.' + (memOnly ? ' Achtung: Hier ist kein dauerhafter Speicher verfügbar.' : ''),
+    [{ label: 'Sicherung speichern', primary: true, fn: exportBackup }, { label: 'Sicherung laden', fn: () => $('backupFile').click() }]);
+});
+async function exportBackup() {
+  const works = await dbAll('works');
+  if (!works.length) { toast('Noch nichts zu sichern'); return; }
+  const images = {};
+  for (const w of works) images[w.id] = await dbGet('images', w.id);
+  const blob = new Blob([JSON.stringify({ app: 'malen-nach-zahlen', v: 1, works, images })], { type: 'application/json' });
+  await saveFile(`malen-nach-zahlen-sicherung-${today()}.json`, blob);
+}
+const validWork = w => w && typeof w.id === 'string' && w.id.length < 80 && (w.mode === 'grid' || w.mode === 'shape') &&
+  typeof w.filled === 'string' && Number.isFinite(w.total) && Number.isFinite(w.done) && w.data && typeof w.data === 'object';
+$('backupFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j || j.app !== 'malen-nach-zahlen' || !Array.isArray(j.works)) throw 0;
+    let n = 0;
+    for (const w of j.works) {
+      const img = j.images && j.images[w.id];
+      if (!validWork(w) || typeof img !== 'string' || !img.startsWith('data:image/')) continue;
+      await dbPut('images', img, w.id); await dbPut('works', w); n++;
+    }
+    toast(`${n} Bild${n === 1 ? '' : 'er'} wiederhergestellt`, 2200);
+    renderGallery();
+  } catch (err) { toast('Das ist keine gültige Sicherung', 2200); }
+});
+
+/* ---------- start ---------- */
+async function migrateOld() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(OLDKEY) || 'null'); } catch (e) {}
+  if (!s || (s.v !== 1 && s.v !== 2)) return;
+  try {
+    const id = 'w' + Date.now().toString(36) + 'old';
+    let done = 0; for (const ch of s.filled) if (ch === '1') done++;
+    const rec = { id, created: Date.now(), updated: Date.now(), mode: s.v === 1 ? 'grid' : 'shape', total: s.filled.length, done,
+      finished: done >= s.filled.length, filled: s.filled, sel: s.sel ?? 0, thumb: s.img,
+      data: s.v === 1 ? { cols: s.cols, rows: s.rows, palette: s.palette, labels: s.labels } : { d: s.d, K: s.K, n: s.n } };
+    await dbPut('images', s.img, id); await dbPut('works', rec);
+    localStorage.removeItem(OLDKEY);
+  } catch (e) {}
+}
+async function init() {
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  await idb();
+  await migrateOld();
+  showScreen('gallery');
+}
+
+/* ---------- hero illustration ---------- */
+function drawHero() {
+  const c = $('heroCv'), r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  if (!r.width) return;
+  c.width = r.width * dpr; c.height = r.height * dpr;
+  const x = c.getContext('2d'); x.scale(dpr, dpr);
+  const W = r.width, H = r.height;
+  const pal = ['#f9d77e', '#f7a64a', '#e8472b', '#b8336a', '#5b2a86', '#2d6a8f', '#3fa7a0', '#9fd8cb'];
+  const shapes = [
+    ['sky0', 0, p => { p.rect(0, 0, W, H * 0.3); }],
+    ['sky1', 1, p => { p.rect(0, H * 0.3, W, H * 0.2); }],
+    ['sky2', 2, p => { p.rect(0, H * 0.5, W, H * 0.2); }],
+    ['sun', 0, p => { p.arc(W * 0.64, H * 0.52, H * 0.2, 0, Math.PI * 2); }],
+    ['hill1', 4, p => { p.moveTo(0, H * 0.66); p.bezierCurveTo(W * 0.3, H * 0.5, W * 0.5, H * 0.78, W, H * 0.6); p.lineTo(W, H); p.lineTo(0, H); }],
+    ['hill2', 5, p => { p.moveTo(0, H * 0.82); p.bezierCurveTo(W * 0.35, H * 0.68, W * 0.6, H * 0.9, W, H * 0.76); p.lineTo(W, H); p.lineTo(0, H); }],
+    ['hill3', 6, p => { p.moveTo(0, H * 0.94); p.bezierCurveTo(W * 0.4, H * 0.84, W * 0.7, H, W, H * 0.9); p.lineTo(W, H); p.lineTo(0, H); }]
+  ];
+  const labels = [[0.18, 0.15], [0.3, 0.4], [0.2, 0.6], [0.64, 0.5], [0.4, 0.76], [0.75, 0.86], [0.25, 0.96]];
+  shapes.forEach(([n, k, f], i) => {
+    const filled = i % 2 === 0 || i === 3;
+    x.beginPath(); f(x); x.closePath();
+    x.fillStyle = filled ? pal[k] : '#f1efea'; x.fill();
+    x.strokeStyle = '#5c5864'; x.lineWidth = 1.5; x.stroke();
+    if (!filled) {
+      x.fillStyle = '#6b6872'; x.font = '700 15px Outfit,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(k + 1, labels[i][0] * W, labels[i][1] * H);
+    }
+  });
+}
+document.fonts && document.fonts.ready.then(drawHero);
+addEventListener('resize', drawHero);
+init();
+}
+</script>
+</body>
+</html>
+
