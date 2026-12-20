@@ -48,6 +48,7 @@ h1{font:800 36px/1.05 Outfit,system-ui,sans-serif;margin:0;letter-spacing:-.01em
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--stage);border-radius:14px;padding:4px;gap:4px}
 .seg button{min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:700}
 .seg button.on{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.seg3{grid-template-columns:1fr 1fr 1fr}.seg3 button{font-size:14px;padding:0 4px}
 .ic{width:44px;height:44px;border-radius:12px;border:0;background:transparent;display:grid;place-items:center;flex:none}
 .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ic.on{background:var(--acc);color:#fff}
@@ -74,7 +75,9 @@ h1{font:800 36px/1.05 Outfit,system-ui,sans-serif;margin:0;letter-spacing:-.01em
     </div>
     <div id="heroBox" class="hero hidden"><canvas id="heroCv"></canvas></div>
     <p id="heroTxt" class="sub hidden">Wähle ein Foto aus deiner Mediathek. Es wird in nummerierte Flächen zerlegt, die du Farbe für Farbe freilegst. Alle Vorlagen und fertigen Werke landen hier in deiner Galerie.</p>
-    <div class="seg" role="group" aria-label="Galerie">
+    <label class="btn primary" for="file"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round"><path d="M12 5v14M5 12h14"/></svg>Neue Vorlage erstellen</label>
+    <div class="seg seg3" role="group" aria-label="Galerie">
+      <button id="tTpl">Vorlagen</button>
       <button id="tOpen" class="on">In Arbeit</button>
       <button id="tDone">Fertig</button>
     </div>
@@ -116,7 +119,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:-6px 0 0
       <div class="row"><span>Anzahl Farben</span><b id="kVal">16</b></div>
       <input type="range" id="k" min="3" max="36" value="16" aria-label="Anzahl Farben">
       <p class="info" id="info"></p>
-      <button id="start" class="btn primary">In Galerie speichern &amp; malen</button>
+      <button id="saveTpl" class="btn primary">Als Vorlage speichern</button>
+      <button id="start" class="btn ghost">Speichern &amp; gleich malen</button>
     </div>
   </div>
 </section>
@@ -861,17 +865,52 @@ function drawPreview(a) {
     : `${a.n.toLocaleString('de-AT')} Flächen · ${a.palette.length} Farben`;
 }
 
-$('start').addEventListener('click', async () => {
-  if (!src || !origImg) return;
+async function createWork() {
   use(cache[mode]);
   if (!pend || pend.mode !== mode || pend.key !== wantKey()) pend = compute();
   const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   makeGame(pend, cache[mode], id, Date.now());
+  G.tplThumb = templateThumb();
   sel = 0;
   try { await dbPut('images', cache[mode].url, id); } catch (e) { toast('Speichern nicht möglich'); }
+}
+$('start').addEventListener('click', async () => {
+  if (!src || !origImg) return;
+  await createWork();
   enterGame();
   saveNow();
 });
+$('saveTpl').addEventListener('click', async () => {
+  if (!src || !origImg) return;
+  await createWork();
+  await saveNow();
+  tab = 'tpl'; showScreen('gallery'); toast('Vorlage gespeichert');
+});
+// thumbnail of a fresh template: grey areas with their outlines
+function templateThumb() {
+  const S0 = G.srcObj.src, s = Math.min(1, 360 / Math.max(S0.width, S0.height));
+  const c = document.createElement('canvas'); c.width = Math.round(S0.width * s); c.height = Math.round(S0.height * s);
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  const tint = G.palette.map(p => { const v = Math.round(255 - (255 - lum(p)) * 0.22); return `rgb(${v},${v},${v})`; });
+  if (G.mode === 'grid') {
+    const cw = c.width / G.cols, ch = c.height / G.rows;
+    for (let i = 0; i < G.n; i++) { x.fillStyle = tint[G.color[i]]; x.fillRect((i % G.cols) * cw, ((i / G.cols) | 0) * ch, cw + .5, ch + .5); }
+    if (cw >= 4) {
+      x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 0.6; x.beginPath();
+      for (let i = 0; i <= G.cols; i++) { x.moveTo(i * cw, 0); x.lineTo(i * cw, c.height); }
+      for (let j = 0; j <= G.rows; j++) { x.moveTo(0, j * ch); x.lineTo(c.width, j * ch); }
+      x.stroke();
+    }
+  } else {
+    const k = c.width / G.w;
+    x.setTransform(k, 0, 0, k, 0, 0);
+    for (let i = 0; i < G.n; i++) { x.fillStyle = tint[G.color[i]]; x.fill(regionPath(i), 'evenodd'); }
+    x.lineWidth = 1 / k; x.lineJoin = 'round'; x.strokeStyle = '#555';
+    x.stroke(chainsPath(G.chains));
+  }
+  return c.toDataURL('image/jpeg', 0.85);
+}
 $('sBack').addEventListener('click', () => showScreen('gallery'));
 
 function makeGame(a, srcObj, id, created) {
@@ -1360,7 +1399,9 @@ board.addEventListener('wheel', e => {
 /* ---------- header buttons ---------- */
 $('back').addEventListener('click', async () => {
   if (replaying) { skipReplay = true; if (fx) fx.dur = 0; }
-  await saveNow(); showScreen('gallery');
+  await saveNow();
+  if (G) tab = G.doneCount >= G.n ? 'done' : G.doneCount > 0 ? 'open' : 'tpl';
+  showScreen('gallery');
 });
 $('brush').addEventListener('click', () => {
   brush = !brush; $('brush').classList.toggle('on', brush);
@@ -1396,7 +1437,7 @@ $('find').addEventListener('click', () => {
 });
 
 $('doneView').addEventListener('click', () => { $('done').classList.add('hidden'); fitView(); draw(); });
-$('doneGal').addEventListener('click', () => { $('done').classList.add('hidden'); showScreen('gallery'); });
+$('doneGal').addEventListener('click', () => { $('done').classList.add('hidden'); tab = 'done'; showScreen('gallery'); });
 $('doneSave').addEventListener('click', () => exportWork());
 $('doneReplay').addEventListener('click', () => celebrate());
 
@@ -1444,7 +1485,7 @@ function workRecord() {
   for (let i = 0; i < G.n; i++) F += G.filled[i] ? '1' : '0';
   const finished = G.doneCount >= G.n;
   const rec = { id: G.id, created: G.created, updated: Date.now(), mode: G.mode, total: G.n, done: G.doneCount, finished,
-    filled: F, sel, order: G.order, thumb: makeThumb(finished) };
+    filled: F, sel, order: G.order, thumb: G.doneCount === 0 && G.tplThumb ? G.tplThumb : makeThumb(finished) };
   if (G.mode === 'grid') {
     if (!G.labelStr) { let L = ''; for (let i = 0; i < G.n; i++) L += String.fromCharCode(48 + G.color[i]); G.labelStr = L; }
     rec.data = { cols: G.cols, rows: G.rows, palette: G.palette.map(p => ({ r: p.r, g: p.g, b: p.b, count: p.count })), labels: G.labelStr };
@@ -1498,34 +1539,36 @@ async function openWork(id) {
 }
 
 /* ---------- gallery ---------- */
-let tab = 'open';
+let tab = '';
+$('tTpl').addEventListener('click', () => { tab = 'tpl'; renderGallery(); });
 $('tOpen').addEventListener('click', () => { tab = 'open'; renderGallery(); });
 $('tDone').addEventListener('click', () => { tab = 'done'; renderGallery(); });
 async function renderGallery() {
   let list = [];
   try { list = await dbAll('works'); } catch (e) {}
   list.sort((a, b) => b.updated - a.updated);
-  const open = list.filter(w => !w.finished), fin = list.filter(w => w.finished);
+  const tpl = list.filter(w => !w.finished && !w.done), open = list.filter(w => !w.finished && w.done > 0), fin = list.filter(w => w.finished);
+  if (!tab) tab = open.length || !tpl.length ? 'open' : 'tpl';
+  $('tTpl').textContent = `Vorlagen (${tpl.length})`;
   $('tOpen').textContent = `In Arbeit (${open.length})`;
   $('tDone').textContent = `Fertig (${fin.length})`;
-  $('tOpen').classList.toggle('on', tab === 'open'); $('tDone').classList.toggle('on', tab === 'done');
+  $('tTpl').classList.toggle('on', tab === 'tpl'); $('tOpen').classList.toggle('on', tab === 'open'); $('tDone').classList.toggle('on', tab === 'done');
   const empty = list.length === 0;
   $('heroBox').classList.toggle('hidden', !empty); $('heroTxt').classList.toggle('hidden', !empty);
   if (empty) drawHero();
-  const items = tab === 'open' ? open : fin;
-  const newTile = `<label class="newtile" for="file"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neues Bild</label>`;
+  const items = tab === 'tpl' ? tpl : tab === 'open' ? open : fin;
   const cards = items.map(w => {
     const pct = Math.floor((w.done / w.total) * 100) || 0;
     const thumb = typeof w.thumb === 'string' && w.thumb.startsWith('data:image/') ? w.thumb : '';
     const date = new Date(w.updated).toLocaleDateString('de-AT', { day: 'numeric', month: 'short' });
     return `<div class="card" data-id="${esc(w.id)}">
-      <button class="open" aria-label="${w.finished ? 'Ansehen' : 'Weitermalen'}">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}<span class="badge">${w.finished ? 'Fertig' : pct + ' %'}</span></button>
+      <button class="open" aria-label="${w.finished ? 'Ansehen' : w.done ? 'Weitermalen' : 'Malen beginnen'}">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}<span class="badge">${w.finished ? 'Fertig' : w.done ? pct + ' %' : (w.data && w.data.n ? w.data.n : w.total) + ' Flächen'}</span></button>
       <div class="pbar"><i style="width:${pct}%"></i></div>
       <div class="meta"><span>${esc(date)} · ${w.mode === 'grid' ? 'Raster' : 'Konturen'}</span><button class="ic more" aria-label="Optionen"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button></div>
     </div>`;
   }).join('');
-  $('cards').innerHTML = (tab === 'open' ? newTile : '') + cards +
-    (tab === 'done' && !fin.length ? '<p class="empty">Noch keine fertigen Werke. Male ein Bild zu Ende, dann landet es hier.</p>' : '');
+  const emptyTxt = { tpl: 'Noch keine Vorlagen. Erstelle oben eine neue Vorlage aus einem Foto.', open: 'Gerade nichts in Arbeit. Wähle eine Vorlage und fang an zu malen.', done: 'Noch keine fertigen Werke. Male ein Bild zu Ende, dann landet es hier.' }[tab];
+  $('cards').innerHTML = cards || (empty ? '' : `<p class="empty">${emptyTxt}</p>`);
 }
 $('cards').addEventListener('click', e => {
   const card = e.target.closest('.card'); if (!card) return;
@@ -1550,13 +1593,13 @@ $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('shee
 
 async function workMenu(id) {
   const rec = await dbGet('works', id); if (!rec) return;
-  const acts = [{ label: rec.finished ? 'Ansehen' : 'Weitermalen', primary: true, fn: () => openWork(id) }];
+  const acts = [{ label: rec.finished ? 'Ansehen' : rec.done ? 'Weitermalen' : 'Malen beginnen', primary: true, fn: () => openWork(id) }];
   if (rec.finished) acts.push({ label: 'Zeitraffer ansehen', fn: async () => { await openWork(id); if (G && G.id === id) celebrate(); } });
   if (rec.finished) acts.push({ label: 'Als Bild speichern', fn: () => withWork(id, exportWork) });
   acts.push({ label: 'Malvorlage speichern (mit Nummern)', fn: () => withWork(id, exportTemplate) });
-  if (rec.done > 0) acts.push({ label: 'Neu beginnen', fn: () => sheet('Neu beginnen?', 'Alle ausgemalten Flächen dieses Bildes werden zurückgesetzt.', [{ label: 'Zurücksetzen', danger: true, fn: () => resetWork(id) }]) });
+  if (rec.done > 0) acts.push({ label: 'Neu beginnen', fn: () => sheet('Neu beginnen?', 'Alle ausgemalten Flächen werden zurückgesetzt, das Bild wandert zurück zu den Vorlagen.', [{ label: 'Zurücksetzen', danger: true, fn: () => resetWork(id) }]) });
   acts.push({ label: 'Löschen', danger: true, fn: () => sheet('Bild löschen?', 'Die Vorlage und dein Fortschritt werden von diesem Gerät entfernt. Das lässt sich nicht rückgängig machen.', [{ label: 'Endgültig löschen', danger: true, fn: () => deleteWork(id) }]) });
-  sheet(rec.finished ? 'Fertiges Werk' : `${Math.floor(rec.done / rec.total * 100)} % ausgemalt`, '', acts);
+  sheet(rec.finished ? 'Fertiges Werk' : rec.done ? `${Math.floor(rec.done / rec.total * 100)} % ausgemalt` : 'Vorlage', '', acts);
 }
 async function withWork(id, f) {
   try { await busy('Bereite vor …', () => loadGame(id)); await f(); }
@@ -1568,7 +1611,7 @@ async function resetWork(id) {
   const img = await dbGet('images', id);
   if (typeof img === 'string') rec.thumb = await greyThumb(img);
   if (G && G.id === id) G = null;
-  await dbPut('works', rec); tab = 'open'; renderGallery();
+  await dbPut('works', rec); tab = 'tpl'; renderGallery();
 }
 async function greyThumb(img) {
   const im = await loadImg(img), s = Math.min(1, 360 / Math.max(im.naturalWidth, im.naturalHeight));
