@@ -1,5 +1,5 @@
 // Offline support: the app files are kept on the device after the first visit.
-const CACHE = 'malen-v8';
+const CACHE = 'malen-v9';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

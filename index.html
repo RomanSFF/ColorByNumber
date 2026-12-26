@@ -619,18 +619,130 @@ function splitLarge(reg, w, h, rc, n, T, minA) {
   return { rc: Uint8Array.from(out), n: out.length };
 }
 
+// thin dark outlines in the cell template: they separate areas, they are not areas themselves
+function findLines(T, w, h) {
+  const N = w * h, m = Math.max(w, h), r = Math.max(2, Math.round(m * 0.0045)), Y = new Float32Array(N);
+  for (let i = 0; i < N; i++) Y[i] = T[i*4] * 0.299 + T[i*4+1] * 0.587 + T[i*4+2] * 0.114;
+  const pass = (s, f) => {
+    const t = new Float32Array(N), o = new Float32Array(N);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = s[y * w + x];
+      for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) v = f(v, s[y * w + k]);
+      t[y * w + x] = v;
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = t[y * w + x];
+      for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) v = f(v, t[k * w + x]);
+      o[y * w + x] = v;
+    }
+    return o;
+  };
+  const closed = pass(pass(Y, Math.max), Math.min), line = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (closed[i] - Y[i] > 18 && Y[i] < closed[i] * 0.8) line[i] = 1;
+  // short marks such as eyes and eyebrows stay ordinary areas
+  const seen = new Uint8Array(N), st = new Int32Array(N), minLen = m * 0.04;
+  for (let p = 0; p < N; p++) {
+    if (!line[p] || seen[p]) continue;
+    let sp = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; const px = [];
+    st[sp++] = p; seen[p] = 1;
+    while (sp) {
+      const q = st[--sp], x = q % w, y = (q / w) | 0; px.push(q);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const a = x + dx, b = y + dy; if (a < 0 || b < 0 || a >= w || b >= h) continue;
+        const n = b * w + a; if (line[n] && !seen[n]) { seen[n] = 1; st[sp++] = n; }
+      }
+    }
+    if (Math.max(x1 - x0, y1 - y0) < minLen) for (const q of px) line[q] = 0;
+  }
+  return line;
+}
+// spread the values of the known pixels over the open ones, nearest first
+function spread(w, h, known, put, may) {
+  const N = w * h, q = new Int32Array(N); let a = 0, b = 0;
+  for (let p = 0; p < N; p++) if (known[p]) q[b++] = p;
+  while (a < b) {
+    const p = q[a++], x = p % w;
+    for (const n of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < N - w ? p + w : -1])
+      if (n >= 0 && !known[n] && (!may || may(p, n))) { known[n] = 1; put(n, p); q[b++] = n; }
+  }
+}
+
+// outlines often stop short, for example at a shoulder: lengthen open ends in their own direction
+// until they meet the next outline or a change of colour; ends that meet nothing nearby stay as they are
+function closeEnds(line, col, w, h) {
+  const N = w * h, m = Math.max(w, h), sk = Uint8Array.from(line), reach = Math.round(m * 0.09), back = Math.max(6, Math.round(m * 0.014));
+  // thin the outlines to one pixel (Zhang-Suen)
+  const nb = [-w, -w + 1, 1, w + 1, w, w - 1, -1, -w - 1];
+  for (let x = 0; x < w; x++) sk[x] = sk[N - w + x] = 0;
+  for (let y = 0; y < h; y++) sk[y * w] = sk[y * w + w - 1] = 0;
+  let live = []; for (let p = 0; p < N; p++) if (sk[p]) live.push(p);
+  for (let go = true, it = 0; go && it < 60; it++) {
+    go = false;
+    for (let s = 0; s < 2; s++) {
+      const del = [];
+      for (const p of live) {
+        const v = nb.map(o => sk[p + o]); let B = 0, A = 0;
+        for (let i = 0; i < 8; i++) { B += v[i]; if (!v[i] && v[(i + 1) & 7]) A++; }
+        if (B < 2 || B > 6 || A !== 1) continue;
+        if (s ? (v[0] && v[2] && v[6]) || (v[0] && v[4] && v[6]) : (v[0] && v[2] && v[4]) || (v[2] && v[4] && v[6])) continue;
+        del.push(p);
+      }
+      for (const p of del) sk[p] = 0;
+      if (del.length) { go = true; live = live.filter(p => sk[p]); }
+    }
+  }
+  const out = [];
+  for (const p of live) {
+    const v = nb.map(o => sk[p + o]), B = v.reduce((a, b) => a + b, 0);
+    if (B < 1 || B > 2 || (B === 2 && !v.some((a, i) => a && v[(i + 1) & 7]))) continue;
+    // direction: from a few pixels back along the line to its end
+    let q = p, prev = -1, n = 0;
+    const own = new Set([p]);
+    while (n < back) { const t = nb.map(o => q + o).find(t => sk[t] && t !== prev && !own.has(t)); if (t === undefined) break; prev = q; q = t; own.add(q); n++; }
+    if (n < back) continue;
+    const px = p % w, py = (p / w) | 0; let dx = px - q % w, dy = py - ((q / w) | 0); const l = Math.hypot(dx, dy); dx /= l; dy /= l;
+    let best = null;
+    for (const t of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6]) {
+      const ux = dx * Math.cos(t) - dy * Math.sin(t), uy = dx * Math.sin(t) + dy * Math.cos(t), path = []; let away = false, hit = false;
+      for (let s = 1; s <= reach; s++) {
+        const x = Math.round(px + ux * s), y = Math.round(py + uy * s);
+        if (x < 0 || y < 0 || x >= w || y >= h) break;
+        const c = y * w + x; path.push(c);
+        if (!line[c]) away = true;
+        if (!away || s < 5) continue;
+        if (line[c]) { const cost = s * (1 + Math.abs(t)); if (!best || cost < best.cost) best = { cost, path }; break; }
+        // a change of colour only counts if no outline is in reach
+        if (!hit && col[c] !== col[p]) { hit = true; const cost = 1e4 + s * (1 + Math.abs(t)); if (!best || cost < best.cost) best = { cost, path: path.slice() }; }
+      }
+    }
+    if (best) out.push(...best.path);
+  }
+  for (const p of out) line[p] = 1;
+}
+
 function analyzeShape(d, K, u = 0) {
   const w = src.width, h = src.height, N = w * h, D = srcData.data;
   const T = cellData ? cellData.data : D;   // the areas follow the cell template if there is one, colours always come from the picture
   const R = new Float32Array(N), Gc = new Float32Array(N), B = new Float32Array(N);
   for (let i = 0; i < N; i++) { R[i] = T[i*4]; Gc[i] = T[i*4+1]; B[i] = T[i*4+2]; }
+  const line = cellData ? findLines(T, w, h) : null;
+  if (line) {   // paint the outlines over with the colours beside them
+    const wide = new Uint8Array(N), known = new Uint8Array(N);
+    for (let p = 0; p < N; p++) if (line[p]) { const x = p % w; wide[p] = 1; if (x > 0) wide[p-1] = 1; if (x < w - 1) wide[p+1] = 1; if (p >= w) wide[p-w] = 1; if (p < N - w) wide[p+w] = 1; }
+    let some = false;
+    for (let p = 0; p < N; p++) if (!wide[p]) { known[p] = 1; some = true; }
+    if (some) spread(w, h, known, (n, p) => { R[n] = R[p]; Gc[n] = Gc[p]; B[n] = B[p]; });
+  }
   const rb = cellData ? 1 : Math.max(1, Math.round((11 - d) * 0.4 * Math.max(w, h) / 900));
   blur(R, w, h, rb); blur(Gc, w, h, rb); blur(B, w, h, rb);
 
   // colour clusters from a sample of blurred pixels
   const S = Math.min(N, 24000), samp = new Float32Array(S * 3);
   for (let s = 0; s < S; s++) { const i = Math.floor(s * N / S); toLab(R[i], Gc[i], B[i], samp, s * 3); }
-  const km = kmeans(samp, S, K), C = km.C, Kc = km.K;
+  const km = kmeans(samp, S, K);
+  // flat templates have few colours: clusters that look the same would only add speckles
+  const C = cellData ? km.C.filter((c, i) => !km.C.some((o, j) => j < i && Math.hypot(c[0]-o[0], c[1]-o[1], c[2]-o[2]) < 5)) : km.C, Kc = C.length;
   const col = new Uint8Array(N), lab = new Float32Array(3);
   for (let i = 0; i < N; i++) {
     toLab(R[i], Gc[i], B[i], lab, 0);
@@ -647,28 +759,46 @@ function analyzeShape(d, K, u = 0) {
   const reg = new Int32Array(N).fill(-1), stack = new Int32Array(N);
   const area = [], rc = [];
   let nr = 0;
-  for (let p = 0; p < N; p++) {
-    if (reg[p] >= 0) continue;
-    const c = col[p]; let sp = 0, a = 0;
-    stack[sp++] = p; reg[p] = nr;
-    while (sp) {
-      const q = stack[--sp]; a++;
-      const x = q % w;
-      if (x > 0 && reg[q-1] < 0 && col[q-1] === c) { reg[q-1] = nr; stack[sp++] = q - 1; }
-      if (x < w - 1 && reg[q+1] < 0 && col[q+1] === c) { reg[q+1] = nr; stack[sp++] = q + 1; }
-      if (q >= w && reg[q-w] < 0 && col[q-w] === c) { reg[q-w] = nr; stack[sp++] = q - w; }
-      if (q < N - w && reg[q+w] < 0 && col[q+w] === c) { reg[q+w] = nr; stack[sp++] = q + w; }
+  const flood = wall => {
+    for (let p = 0; p < N; p++) {
+      if (reg[p] >= 0 || (wall && wall[p])) continue;
+      const c = col[p]; let sp = 0, a = 0;
+      const open = n => reg[n] < 0 && col[n] === c && !(wall && wall[n]);
+      stack[sp++] = p; reg[p] = nr;
+      while (sp) {
+        const q = stack[--sp]; a++;
+        const x = q % w;
+        if (x > 0 && open(q-1)) { reg[q-1] = nr; stack[sp++] = q - 1; }
+        if (x < w - 1 && open(q+1)) { reg[q+1] = nr; stack[sp++] = q + 1; }
+        if (q >= w && open(q-w)) { reg[q-w] = nr; stack[sp++] = q - w; }
+        if (q < N - w && open(q+w)) { reg[q+w] = nr; stack[sp++] = q + w; }
+      }
+      area.push(a); rc.push(c); nr++;
     }
-    area.push(a); rc.push(c); nr++;
+  };
+  if (line) {
+    // the outlines are walls, a little thicker than drawn so small gaps are closed;
+    // afterwards the areas grow back until they meet in the middle of the line
+    closeEnds(line, col, w, h);
+    const wall = new Uint8Array(N), g = Math.max(1, Math.round(Math.max(w, h) / 450));
+    for (let p = 0; p < N; p++) if (line[p]) {
+      const x = p % w, y = (p / w) | 0;
+      for (let b = Math.max(0, y - g); b <= Math.min(h - 1, y + g); b++) for (let a = Math.max(0, x - g); a <= Math.min(w - 1, x + g); a++) wall[b * w + a] = 1;
+    }
+    flood(wall);
+    const known = new Uint8Array(N); for (let p = 0; p < N; p++) if (reg[p] >= 0) known[p] = 1;
+    spread(w, h, known, (n, p) => { reg[n] = reg[p]; area[reg[p]]++; }, (p, n) => col[n] === col[p]);
   }
+  flood(null);
 
   // adjacency with shared border length
   const adj = Array.from({ length: nr }, () => new Map());
+  const lined = new Map(), pairKey = (a, b) => a < b ? a * nr + b : b * nr + a;   // how much of a shared border is drawn as an outline
   const edge = (a, b) => { adj[a].set(b, (adj[a].get(b) || 0) + 1); adj[b].set(a, (adj[b].get(a) || 0) + 1); };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const p = y * w + x, r = reg[p];
-    if (x < w - 1 && reg[p+1] !== r) edge(r, reg[p+1]);
-    if (y < h - 1 && reg[p+w] !== r) edge(r, reg[p+w]);
+    if (x < w - 1 && reg[p+1] !== r) { edge(r, reg[p+1]); if (line && (line[p] || line[p+1])) { const k = pairKey(r, reg[p+1]); lined.set(k, (lined.get(k) || 0) + 1); } }
+    if (y < h - 1 && reg[p+w] !== r) { edge(r, reg[p+w]); if (line && (line[p] || line[p+w])) { const k = pairKey(r, reg[p+w]); lined.set(k, (lined.get(k) || 0) + 1); } }
   }
   const parent = new Int32Array(nr); for (let i = 0; i < nr; i++) parent[i] = i;
   function merge(a, b) {
@@ -676,6 +806,7 @@ function analyzeShape(d, K, u = 0) {
       if (n === b) continue;
       adj[b].set(n, (adj[b].get(n) || 0) + c);
       const mn = adj[n]; mn.delete(a); mn.set(b, (mn.get(b) || 0) + c);
+      const l = lined.get(pairKey(a, n)); if (l) lined.set(pairKey(b, n), (lined.get(pairKey(b, n)) || 0) + l);
     }
     adj[b].delete(a); area[b] += area[a]; parent[a] = b; adj[a] = null;
   }
@@ -717,8 +848,8 @@ function analyzeShape(d, K, u = 0) {
     again = false;
     for (let a = 0; a < nr; a++) {
       if (parent[a] !== a) continue;
-      for (const [n] of adj[a]) {
-        if (rc[n] === rc[a]) {
+      for (const [n, c] of adj[a]) {
+        if (rc[n] === rc[a] && (lined.get(pairKey(a, n)) || 0) < c * 0.5) {
           if (area[a] >= area[n]) merge(n, a); else merge(a, n);
           again = true; break;
         }
