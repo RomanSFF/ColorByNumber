@@ -757,6 +757,24 @@ function moreColours(reg, n, rc, groups, K, D) {
   return { rc: out, n: mem.length };
 }
 
+// shades that differ in the cell template but average to the same colour in the picture
+// keep that shared colour and get the light and dark steps of the template back
+function keepTones(acc, reg, rc, R, G, B) {
+  const t = acc.map(() => [0, 0, 0]);
+  for (let p = 0; p < reg.length; p++) { const v = t[rc[reg[p]]]; v[0] += R[p]; v[1] += G[p]; v[2] += B[p]; }
+  const L = v => { const o = new Float32Array(3); toLab(v[0], v[1], v[2], o, 0); return o; }, far = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+  const g = acc.map((a, i) => ({ a, i })).filter(o => o.a.count > 0);
+  for (const o of g) { const a = o.a; o.pic = [a.r/a.px, a.g/a.px, a.b/a.px]; o.tpl = t[o.i].map(v => v / a.px); o.lp = L(o.pic); o.lt = L(o.tpl); o.set = o; }
+  const top = o => { while (o.set !== o) o = o.set; return o; };
+  for (const o of g) for (const q of g) if (o.i < q.i && far(o.lp, q.lp) < 6 && far(o.lt, q.lt) >= 5) { const x = top(o), y = top(q); if (x !== y) y.set = x; }
+  for (const s of g) {
+    if (s.set !== s) continue;
+    const m = g.filter(o => top(o) === s); if (m.length < 2) continue;
+    const px = m.reduce((n, o) => n + o.a.px, 0), mean = k => [0, 1, 2].map(c => m.reduce((n, o) => n + o[k][c] * o.a.px, 0) / px), mp = mean('pic'), mt = mean('tpl');
+    for (const o of m) ['r', 'g', 'b'].forEach((c, i) => { o.a[c] = Math.max(0, Math.min(255, mp[i] + o.tpl[i] - mt[i])) * o.a.px; });
+  }
+}
+
 function analyzeShape(d, K, u = 0) {
   const w = src.width, h = src.height, N = w * h, D = srcData.data;
   const T = cellData ? cellData.data : D;   // the areas follow the cell template if there is one, colours always come from the picture
@@ -910,6 +928,7 @@ function analyzeShape(d, K, u = 0) {
   const acc = Array.from({ length: groups }, (_, k) => ({ r: 0, g: 0, b: 0, px: 0, count: 0, k }));
   for (let p = 0; p < N; p++) { const a = acc[rcol0[reg[p]]]; a.r += D[p*4]; a.g += D[p*4+1]; a.b += D[p*4+2]; a.px++; }
   for (let r = 0; r < R2; r++) acc[rcol0[r]].count++;
+  if (cellData) keepTones(acc, reg, rcol0, R, Gc, B);
   const used = acc.filter(a => a.count > 0).map(a => ({ ...a, L: (() => { const o = new Float32Array(3); toLab(a.r/a.px, a.g/a.px, a.b/a.px, o, 0); return o[0]; })() }))
     .sort((a, b) => b.L - a.L);
   const remap = new Int32Array(groups).fill(-1);
