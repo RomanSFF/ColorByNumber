@@ -1888,20 +1888,24 @@ async function deleteWork(id) {
 }
 
 /* ---------- export (share sheet / download) ---------- */
-// save a file: iOS share sheet ("Bild sichern" / "In Dateien sichern"), otherwise a normal download
-async function saveFile(name, blob) {
+// save a file: share sheet on iPhone/iPad ("Bild sichern" / "In Dateien sichern") and for pictures on Android, otherwise a normal download
+// (computers offer sharing too, but refuse the .json files)
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(navigator.userAgent);
+async function saveFile(name, blob, again) {
   const type = name.endsWith('.png') ? 'image/png' : name.endsWith('.jpg') ? 'image/jpeg' : 'application/json';
   const file = new File([blob], name, { type });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); } catch (e) {
-      if (e && e.name === 'NotAllowedError') sheet('Datei ist bereit', '', [{ label: 'Speichern', primary: true, fn: () => saveFile(name, blob) }]);
-      else if (e && e.name !== 'AbortError') toast('Speichern nicht möglich', 2000);
+  if ((isIOS || (isAndroid && type !== 'application/json')) && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      // the tap was too long ago: ask for a new one, but only once
+      if (e && e.name === 'NotAllowedError' && !again) { sheet('Datei ist bereit', '', [{ label: 'Speichern', primary: true, fn: () => saveFile(name, blob, true) }]); return; }
     }
-    return;
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+  toast('Datei wird heruntergeladen', 2600);
 }
 const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
 async function exportWork() {
