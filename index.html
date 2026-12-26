@@ -76,6 +76,7 @@ h1{font:800 36px/1.05 Outfit,system-ui,sans-serif;margin:0;letter-spacing:-.01em
     <div id="heroBox" class="hero hidden"><canvas id="heroCv"></canvas></div>
     <p id="heroTxt" class="sub hidden">Wähle ein Foto aus deiner Mediathek. Es wird in nummerierte Flächen zerlegt, die du Farbe für Farbe freilegst. Alle Vorlagen und fertigen Werke landen hier in deiner Galerie.</p>
     <label class="btn primary" for="file"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round"><path d="M12 5v14M5 12h14"/></svg>Neue Vorlage erstellen</label>
+    <label class="btn ghost" for="backupFile">Vorlage importieren</label>
     <div class="seg seg3" role="group" aria-label="Galerie">
       <button id="tTpl">Vorlagen</button>
       <button id="tOpen" class="on">In Arbeit</button>
@@ -91,6 +92,9 @@ h1{font:800 36px/1.05 Outfit,system-ui,sans-serif;margin:0;letter-spacing:-.01em
 .row{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;gap:12px}
 .row b{font:700 20px Outfit,sans-serif;color:var(--acc)}
 input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:-6px 0 0}
+.cellrow{display:flex;align-items:center;gap:6px;margin-bottom:12px}
+.cellrow .btn{flex:1;font-size:15px;min-height:48px;cursor:pointer}
+.cellrow .btn.on{border-color:var(--acc);color:var(--acc)}
 .info{margin:0;color:var(--mute);font-size:14px;min-height:21px}
 </style>
 <section id="setup" class="screen scr hidden">
@@ -107,6 +111,10 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:-6px 0 0
       </div>
       <canvas id="preview"></canvas>
       <div id="shapeCtl">
+        <div class="cellrow">
+          <label id="cellBtn" class="btn ghost" for="cellFile">Zellen-Vorlage laden (optional)</label>
+          <button id="cellOff" class="ic hidden" aria-label="Zellen-Vorlage entfernen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
         <div class="row"><span>Detailgrad</span><b id="dVal">5</b></div>
         <input type="range" id="detail" min="1" max="10" value="5" aria-label="Detailgrad">
         <div class="row"><span>Große Flächen teilen</span><b id="uVal">normal</b></div>
@@ -174,7 +182,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:-6px 0 0
 <div id="sheet" class="overlay fixed hidden"><div class="dlg" id="sheetDlg"></div></div>
 <div id="busy" class="overlay fixed hidden"><div class="dlg"><h2 id="busyTxt">Lädt …</h2></div></div>
 <div id="toast"></div>
-<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file" accept="image/*" multiple hidden>
+<input type="file" id="cellFile" accept="image/*" hidden>
 <input type="file" id="backupFile" accept=".json,application/json" hidden>
 
 <script>
@@ -186,7 +195,7 @@ const LINE = [92, 88, 100];
 const ACC = [232, 71, 43];
 
 let mode = 'shape';
-let origImg = null, cache = {};
+let origImg = null, cache = {}, cellImg = null, cellData = null;
 let src = null, srcData = null, srcURL = null;
 let pend = null, G = null;
 let reveal = null, rctx = null, rdata = null, TINT = [], HL = [];
@@ -612,9 +621,10 @@ function splitLarge(reg, w, h, rc, n, T, minA) {
 
 function analyzeShape(d, K, u = 0) {
   const w = src.width, h = src.height, N = w * h, D = srcData.data;
+  const T = cellData ? cellData.data : D;   // the areas follow the cell template if there is one, colours always come from the picture
   const R = new Float32Array(N), Gc = new Float32Array(N), B = new Float32Array(N);
-  for (let i = 0; i < N; i++) { R[i] = D[i*4]; Gc[i] = D[i*4+1]; B[i] = D[i*4+2]; }
-  const rb = Math.max(1, Math.round((11 - d) * 0.4 * Math.max(w, h) / 900));
+  for (let i = 0; i < N; i++) { R[i] = T[i*4]; Gc[i] = T[i*4+1]; B[i] = T[i*4+2]; }
+  const rb = cellData ? 1 : Math.max(1, Math.round((11 - d) * 0.4 * Math.max(w, h) / 900));
   blur(R, w, h, rb); blur(Gc, w, h, rb); blur(B, w, h, rb);
 
   // colour clusters from a sample of blurred pixels
@@ -735,7 +745,11 @@ function analyzeShape(d, K, u = 0) {
   const palette = used.map((a, i) => { remap[a.k] = i; return { r: Math.round(a.r/a.px), g: Math.round(a.g/a.px), b: Math.round(a.b/a.px), count: a.count }; });
   const color = new Uint8Array(R2);
   for (let r = 0; r < R2; r++) color[r] = remap[rcol0[r]];
-
+  return finishShape({ key: `s${d}/${K}/${u}${cellData ? '/c' : ''}`, d, K, u, w, h, reg, n: R2, color, palette });
+}
+// everything that follows from the finished areas
+function finishShape(a) {
+  const { w, h, reg, n: R2 } = a, N = w * h;
   // bounding boxes and the roomiest spot of each area for its number
   const box = new Int32Array(R2 * 4);
   for (let r = 0; r < R2; r++) { box[r*4] = w; box[r*4+1] = h; box[r*4+2] = -1; box[r*4+3] = -1; }
@@ -750,7 +764,29 @@ function analyzeShape(d, K, u = 0) {
     const r = reg[p];
     if (dt[p] > pt[r*3+2]) { pt[r*3] = p % w + 0.5; pt[r*3+1] = Math.floor(p / w) + 0.5; pt[r*3+2] = dt[p]; }
   }
-  return { mode: 'shape', key: `s${d}/${K}/${u}`, d, K, u, w, h, reg, n: R2, color, box, pt, palette, chains: buildChains(reg, w, h) };
+  return { ...a, mode: 'shape', box, pt, chains: buildChains(reg, w, h) };
+}
+// the areas are saved with the work, so it opens identically on every device:
+// runs of (area, length) as variable-length numbers, base64
+function packSeg(a) {
+  const out = [], put = v => { while (v > 127) { out.push((v & 127) | 128); v >>>= 7; } out.push(v); };
+  for (let p = 0; p < a.reg.length;) { const r = a.reg[p]; let q = p + 1; while (q < a.reg.length && a.reg[q] === r) q++; put(r); put(q - p); p = q; }
+  let s = '';
+  for (let i = 0; i < out.length; i += 8192) s += String.fromCharCode(...out.slice(i, i + 8192));
+  return { w: a.w, h: a.h, runs: btoa(s), color: Array.from(a.color), palette: a.palette.map(p => [p.r, p.g, p.b]) };
+}
+function unpackSeg(s, d) {
+  try {
+    const { w, h } = s, n = d.n, N = w * h, bin = atob(s.runs), reg = new Int32Array(N), seen = new Uint8Array(n);
+    if (w !== src.width || h !== src.height || s.color.length !== n || !s.palette.length) return null;
+    let i = 0, p = 0;
+    const get = () => { let v = 0, sh = 0, b; do { b = bin.charCodeAt(i++); v |= (b & 127) << sh; sh += 7; } while (b & 128); return v; };
+    while (i < bin.length) { const r = get(), l = get(); if (!(r < n) || !(l > 0) || p + l > N) return null; reg.fill(r, p, p + l); seen[r] = 1; p += l; }
+    if (p !== N || seen.includes(0) || s.color.some(c => !(c >= 0 && c < s.palette.length))) return null;
+    const color = Uint8Array.from(s.color), palette = s.palette.map(c => ({ r: c[0] & 255, g: c[1] & 255, b: c[2] & 255, count: 0 }));
+    for (const c of color) palette[c].count++;
+    return finishShape({ d: d.d, K: d.K, u: d.u || 0, w, h, reg, n, color, palette });
+  } catch (e) { return null; }
 }
 
 /* ---------- loading images ---------- */
@@ -763,7 +799,7 @@ function fromImg(im, url) {
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0);
   return { src: c, data: x.getImageData(0, 0, c.width, c.height), url };
 }
-function use(o) { src = o.src; srcData = o.data; srcURL = o.url; }
+function use(o) { src = o.src; srcData = o.data; srcURL = o.url; cellData = o.cells || null; }
 async function prepareSrc(m) {
   if (!cache[m]) {
     let w = origImg.naturalWidth, h = origImg.naturalHeight;
@@ -773,24 +809,59 @@ async function prepareSrc(m) {
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(origImg, 0, 0, w, h);
     const url = c.toDataURL('image/jpeg', 0.9);
     cache[m] = fromImg(await loadImg(url), url);   // work on the decoded copy so a saved game rebuilds identically
+    if (m === 'shape' && cellImg) {
+      x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(cellImg, 0, 0, w, h);
+      cache[m].cells = x.getImageData(0, 0, w, h);
+    }
   }
   use(cache[m]);
 }
 
 $('file').addEventListener('change', async e => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
+  const fs = [...e.target.files]; e.target.value = '';
+  if (!fs.length) return;
+  // picture and cell template picked together: the template has "zellen" in its name
+  const cf = fs.length > 1 ? fs.find(q => /zellen/i.test(q.name)) : null, f = fs.find(q => q !== cf);
+  if (fs.length > 1 && !cf) toast('Nur das erste Bild geladen – keines heißt „zellen“', 2800);
   const url = URL.createObjectURL(f);
   showScreen('setup');
   $('info').textContent = 'Bild wird geladen …';
   const pv = $('preview'); pv.getContext('2d').clearRect(0, 0, pv.width, pv.height);
   try {
-    origImg = await loadImg(url); cache = {}; pend = null;
+    origImg = await loadImg(url); cache = {}; pend = null; cellImg = null;
+    if (cf) { await readCells(cf); if (mode !== 'shape') setMode('shape'); }
+    showCells();
     await prepareSrc(mode);
     updatePreview(true);
   } catch (err) { $('info').textContent = 'Dieses Bild konnte nicht geladen werden.'; }
   finally { URL.revokeObjectURL(url); }
 });
+
+async function readCells(f) {
+  const url = URL.createObjectURL(f);
+  try {
+    const im = await loadImg(url), a = im.naturalWidth / im.naturalHeight, b = origImg.naturalWidth / origImg.naturalHeight;
+    if (Math.abs(a / b - 1) > 0.02) { toast('Zellen-Vorlage hat ein anderes Seitenverhältnis', 2800); return; }
+    cellImg = im;
+    // a clean template keeps small shapes such as eyes: start finer unless the sliders were moved
+    if ($('detail').value === '5' && $('k').value === '16') { $('detail').value = 9; $('k').value = 24; }
+  } catch (err) { toast('Zellen-Vorlage konnte nicht geladen werden', 2500); }
+  finally { URL.revokeObjectURL(url); }
+}
+function showCells() {
+  $('cellBtn').textContent = cellImg ? 'Zellen-Vorlage aktiv' : 'Zellen-Vorlage laden (optional)';
+  $('cellBtn').classList.toggle('on', !!cellImg); $('cellOff').classList.toggle('hidden', !cellImg);
+}
+async function cellsChanged() {
+  delete cache.shape; pend = null; showCells();
+  await prepareSrc(mode); updatePreview(true);
+}
+$('cellFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !origImg) return;
+  await readCells(f); cellsChanged();
+});
+$('cellOff').addEventListener('click', () => { cellImg = null; cellsChanged(); });
 
 function setMode(m) {
   mode = m;
@@ -810,7 +881,7 @@ function compute() {
 }
 function wantKey() {
   const p = params();
-  return mode === 'shape' ? `s${p.d}/${p.K}/${p.u}` : `g${Math.max(2, Math.min(p.cols, src.width))}/${p.K}`;
+  return mode === 'shape' ? `s${p.d}/${p.K}/${p.u}${cellData ? '/c' : ''}` : `g${Math.max(2, Math.min(p.cols, src.width))}/${p.K}`;
 }
 
 let pvTimer = 0;
@@ -1489,7 +1560,7 @@ function workRecord() {
   if (G.mode === 'grid') {
     if (!G.labelStr) { let L = ''; for (let i = 0; i < G.n; i++) L += String.fromCharCode(48 + G.color[i]); G.labelStr = L; }
     rec.data = { cols: G.cols, rows: G.rows, palette: G.palette.map(p => ({ r: p.r, g: p.g, b: p.b, count: p.count })), labels: G.labelStr };
-  } else rec.data = { d: G.d, K: G.K, u: G.u || 0, n: G.n };
+  } else rec.data = { d: G.d, K: G.K, u: G.u || 0, n: G.n, seg: G.seg || (G.seg = packSeg(G)) };
   return rec;
 }
 async function saveNow() {
@@ -1514,7 +1585,7 @@ async function loadGame(id) {
     const { xb, yb } = bounds(src.width, src.height, d.cols, d.rows);
     a = { mode: 'grid', cols: d.cols, rows: d.rows, xb, yb, color, n, palette: d.palette };
   } else {
-    a = analyzeShape(rec.data.d, rec.data.K, rec.data.u || 0);
+    a = (rec.data.seg && unpackSeg(rec.data.seg, rec.data)) || analyzeShape(rec.data.d, rec.data.K, rec.data.u || 0);
     if (a.n !== rec.data.n) throw new Error('mismatch');
   }
   makeGame(a, so, rec.id, rec.created);
@@ -1562,7 +1633,7 @@ async function renderGallery() {
     const thumb = typeof w.thumb === 'string' && w.thumb.startsWith('data:image/') ? w.thumb : '';
     const date = new Date(w.updated).toLocaleDateString('de-AT', { day: 'numeric', month: 'short' });
     return `<div class="card" data-id="${esc(w.id)}">
-      <button class="open" aria-label="${w.finished ? 'Ansehen' : w.done ? 'Weitermalen' : 'Malen beginnen'}">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}<span class="badge">${w.finished ? 'Fertig' : w.done ? pct + ' %' : (w.data && w.data.n ? w.data.n : w.total) + ' Flächen'}</span></button>
+      <button class="open" aria-label="${w.finished ? 'Ansehen' : w.done ? 'Weitermalen' : 'Malen beginnen'}">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}<span class="badge">${w.finished ? 'Fertig' : w.done ? pct + ' %' : esc(w.data && w.data.n ? w.data.n : w.total) + ' Flächen'}</span></button>
       <div class="pbar"><i style="width:${pct}%"></i></div>
       <div class="meta"><span>${esc(date)} · ${w.mode === 'grid' ? 'Raster' : 'Konturen'}</span><button class="ic more" aria-label="Optionen"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button></div>
     </div>`;
@@ -1597,6 +1668,7 @@ async function workMenu(id) {
   if (rec.finished) acts.push({ label: 'Zeitraffer ansehen', fn: async () => { await openWork(id); if (G && G.id === id) celebrate(); } });
   if (rec.finished) acts.push({ label: 'Als Bild speichern', fn: () => withWork(id, exportWork) });
   acts.push({ label: 'Malvorlage speichern (mit Nummern)', fn: () => withWork(id, exportTemplate) });
+  acts.push({ label: 'Für anderes Gerät exportieren', fn: () => exportTemplates([id]) });
   if (rec.done > 0) acts.push({ label: 'Neu beginnen', fn: () => sheet('Neu beginnen?', 'Alle ausgemalten Flächen werden zurückgesetzt, das Bild wandert zurück zu den Vorlagen.', [{ label: 'Zurücksetzen', danger: true, fn: () => resetWork(id) }]) });
   acts.push({ label: 'Löschen', danger: true, fn: () => sheet('Bild löschen?', 'Die Vorlage und dein Fortschritt werden von diesem Gerät entfernt. Das lässt sich nicht rückgängig machen.', [{ label: 'Endgültig löschen', danger: true, fn: () => deleteWork(id) }]) });
   sheet(rec.finished ? 'Fertiges Werk' : rec.done ? `${Math.floor(rec.done / rec.total * 100)} % ausgemalt` : 'Vorlage', '', acts);
@@ -1631,7 +1703,10 @@ async function saveFile(name, blob) {
   const type = name.endsWith('.png') ? 'image/png' : name.endsWith('.jpg') ? 'image/jpeg' : 'application/json';
   const file = new File([blob], name, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); } catch (e) { if (e && e.name !== 'AbortError') toast('Speichern nicht möglich', 2000); }
+    try { await navigator.share({ files: [file] }); } catch (e) {
+      if (e && e.name === 'NotAllowedError') sheet('Datei ist bereit', '', [{ label: 'Speichern', primary: true, fn: () => saveFile(name, blob) }]);
+      else if (e && e.name !== 'AbortError') toast('Speichern nicht möglich', 2000);
+    }
     return;
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -1694,7 +1769,7 @@ async function exportTemplate() {
 $('gMenu').addEventListener('click', () => {
   sheet('Speicher & Sicherung',
     'Deine Vorlagen und Werke liegen nur auf diesem Gerät, im Speicher dieser App. Wenn du die App vom Home-Bildschirm löschst, sind sie weg – speichere darum ab und zu eine Sicherung.' + (memOnly ? ' Achtung: Hier ist kein dauerhafter Speicher verfügbar.' : ''),
-    [{ label: 'Sicherung speichern', primary: true, fn: exportBackup }, { label: 'Sicherung laden', fn: () => $('backupFile').click() }]);
+    [{ label: 'Sicherung speichern', primary: true, fn: exportBackup }, { label: 'Alle Vorlagen exportieren', fn: () => exportTemplates() }, { label: 'Sicherung oder Vorlage laden', fn: () => $('backupFile').click() }]);
 });
 async function exportBackup() {
   const works = await dbAll('works');
@@ -1704,6 +1779,23 @@ async function exportBackup() {
   const blob = new Blob([JSON.stringify({ app: 'malen-nach-zahlen', v: 1, works, images })], { type: 'application/json' });
   await saveFile(`malen-nach-zahlen-sicherung-${today()}.json`, blob);
 }
+// unpainted templates as one file for another device; without ids: everything under "Vorlagen"
+async function exportTemplates(ids) {
+  const works = [], images = {};
+  try {
+    await busy('Bereite vor …', async () => {
+      if (!ids) ids = (await dbAll('works')).filter(w => !w.finished && !w.done).map(w => w.id);
+      for (const id of ids) {
+        await loadGame(id);
+        const thumb = templateThumb(), rec = workRecord();
+        works.push({ ...rec, filled: '0'.repeat(rec.total), order: [], done: 0, finished: false, sel: 0, thumb });
+        images[id] = await dbGet('images', id);
+      }
+    });
+  } catch (e) { toast('Das hat nicht geklappt', 2000); return; }
+  if (!works.length) { toast('Keine Vorlagen zum Exportieren'); return; }
+  await saveFile(`malen-vorlage${works.length > 1 ? 'n' : ''}-${today()}.json`, new Blob([JSON.stringify({ app: 'malen-nach-zahlen', v: 1, kind: 'templates', works, images })], { type: 'application/json' }));
+}
 const validWork = w => w && typeof w.id === 'string' && w.id.length < 80 && (w.mode === 'grid' || w.mode === 'shape') &&
   typeof w.filled === 'string' && Number.isFinite(w.total) && Number.isFinite(w.done) && w.data && typeof w.data === 'object';
 $('backupFile').addEventListener('change', async e => {
@@ -1712,13 +1804,17 @@ $('backupFile').addEventListener('change', async e => {
   try {
     const j = JSON.parse(await f.text());
     if (!j || j.app !== 'malen-nach-zahlen' || !Array.isArray(j.works)) throw 0;
-    let n = 0;
+    let n = 0, had = 0;
+    const tpl = j.kind === 'templates';
     for (const w of j.works) {
       const img = j.images && j.images[w.id];
       if (!validWork(w) || typeof img !== 'string' || !img.startsWith('data:image/')) continue;
+      if (tpl && await dbGet('works', w.id)) { had++; continue; }   // never overwrite progress on this device
+      if (tpl) w.updated = Date.now();
       await dbPut('images', img, w.id); await dbPut('works', w); n++;
     }
-    toast(`${n} Bild${n === 1 ? '' : 'er'} wiederhergestellt`, 2200);
+    if (tpl) { tab = 'tpl'; toast(n ? `${n} Vorlage${n === 1 ? '' : 'n'} importiert` : had ? 'Vorlage ist schon da' : 'Keine gültige Vorlage gefunden', 2200); }
+    else toast(`${n} Bild${n === 1 ? '' : 'er'} wiederhergestellt`, 2200);
     renderGallery();
   } catch (err) { toast('Das ist keine gültige Sicherung', 2200); }
 });
