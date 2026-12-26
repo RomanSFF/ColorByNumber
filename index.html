@@ -125,7 +125,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:-6px 0 0
         <input type="range" id="cols" min="8" max="150" value="40" aria-label="Zellen pro Zeile">
       </div>
       <div class="row"><span>Anzahl Farben</span><b id="kVal">16</b></div>
-      <input type="range" id="k" min="3" max="36" value="16" aria-label="Anzahl Farben">
+      <input type="range" id="k" min="3" max="100" value="16" aria-label="Anzahl Farben">
       <p class="info" id="info"></p>
       <button id="saveTpl" class="btn primary">Als Vorlage speichern</button>
       <button id="start" class="btn ghost">Speichern &amp; gleich malen</button>
@@ -721,6 +721,42 @@ function closeEnds(line, col, w, h) {
   for (const p of out) line[p] = 1;
 }
 
+// split the colour groups whose areas differ most in the picture until K colours are in use
+function moreColours(reg, n, rc, groups, K, D) {
+  const N = reg.length, s = new Float64Array(n * 3), cnt = new Int32Array(n), lab = new Float32Array(n * 3), out = Uint8Array.from(rc);
+  for (let p = 0; p < N; p++) { const r = reg[p]; s[r*3] += D[p*4]; s[r*3+1] += D[p*4+1]; s[r*3+2] += D[p*4+2]; cnt[r]++; }
+  for (let r = 0; r < n; r++) toLab(s[r*3] / cnt[r], s[r*3+1] / cnt[r], s[r*3+2] / cnt[r], lab, r * 3);
+  const dist = (r, c) => Math.hypot(lab[r*3] - c[0], lab[r*3+1] - c[1], lab[r*3+2] - c[2]), at = r => [lab[r*3], lab[r*3+1], lab[r*3+2]];
+  // two halves of a group, or null if its areas look alike
+  const halve = m => {
+    if (m.length < 2) return null;
+    const mean = l => { const c = [0, 0, 0]; let w = 0; for (const r of l) { const v = Math.sqrt(cnt[r]); w += v; for (let i = 0; i < 3; i++) c[i] += lab[r*3+i] * v; } return c.map(v => v / w); };
+    const far = c => m.reduce((a, r) => dist(r, c) > dist(a, c) ? r : a, m[0]);
+    let a = at(far(mean(m))), b = at(far(a)), A = m, B = [];
+    if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 5) return null;
+    for (let i = 0; i < 8; i++) {
+      A = m.filter(r => dist(r, a) <= dist(r, b)); B = m.filter(r => dist(r, a) > dist(r, b));
+      if (!A.length || !B.length) return null;
+      a = mean(A); b = mean(B);
+    }
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), w = l => l.reduce((t, r) => t + Math.sqrt(cnt[r]), 0);
+    return d < 3 ? null : { B, gain: d * d * Math.min(w(A), w(B)) };
+  };
+  const mem = Array.from({ length: groups }, () => []);
+  for (let r = 0; r < n; r++) mem[rc[r]].push(r);
+  const cut = mem.map(halve);
+  let used = mem.filter(m => m.length).length;
+  while (used < K) {
+    let g = -1; for (let i = 0; i < cut.length; i++) if (cut[i] && (g < 0 || cut[i].gain > cut[g].gain)) g = i;
+    if (g < 0) break;
+    const B = new Set(cut[g].B), id = mem.length;
+    mem.push([...B]); mem[g] = mem[g].filter(r => !B.has(r));
+    for (const r of B) out[r] = id;
+    cut[g] = halve(mem[g]); cut.push(halve(mem[id])); used++;
+  }
+  return { rc: out, n: mem.length };
+}
+
 function analyzeShape(d, K, u = 0) {
   const w = src.width, h = src.height, N = w * h, D = srcData.data;
   const T = cellData ? cellData.data : D;   // the areas follow the cell template if there is one, colours always come from the picture
@@ -866,13 +902,17 @@ function analyzeShape(d, K, u = 0) {
   for (let i = 0; i < nr; i++) if (parent[i] === i) rcol0[newId[i]] = rc[i];
   if (u > 0) { const sp = splitLarge(reg, w, h, rcol0, R2, N / (20 * Math.pow(2, u - 1)), minA); rcol0 = sp.rc; R2 = sp.n; }
 
+  // a flat template has few colours of its own: get the remaining ones from the picture
+  let groups = Kc;
+  if (cellData) { const m = moreColours(reg, R2, rcol0, Kc, K, D); rcol0 = m.rc; groups = m.n; }
+
   // palette = average original colour of all pixels in each colour group
-  const acc = Array.from({ length: Kc }, (_, k) => ({ r: 0, g: 0, b: 0, px: 0, count: 0, k }));
+  const acc = Array.from({ length: groups }, (_, k) => ({ r: 0, g: 0, b: 0, px: 0, count: 0, k }));
   for (let p = 0; p < N; p++) { const a = acc[rcol0[reg[p]]]; a.r += D[p*4]; a.g += D[p*4+1]; a.b += D[p*4+2]; a.px++; }
   for (let r = 0; r < R2; r++) acc[rcol0[r]].count++;
   const used = acc.filter(a => a.count > 0).map(a => ({ ...a, L: (() => { const o = new Float32Array(3); toLab(a.r/a.px, a.g/a.px, a.b/a.px, o, 0); return o[0]; })() }))
     .sort((a, b) => b.L - a.L);
-  const remap = new Int32Array(Kc).fill(-1);
+  const remap = new Int32Array(groups).fill(-1);
   const palette = used.map((a, i) => { remap[a.k] = i; return { r: Math.round(a.r/a.px), g: Math.round(a.g/a.px), b: Math.round(a.b/a.px), count: a.count }; });
   const color = new Uint8Array(R2);
   for (let r = 0; r < R2; r++) color[r] = remap[rcol0[r]];
