@@ -761,6 +761,71 @@ function moreColours(reg, n, rc, groups, K, D) {
   return { rc: out, n: mem.length };
 }
 
+// calm, even borders: every pixel near a border joins the area that surrounds it most
+function smoothAreas(reg, n, w, h) {
+  const N = w * h, m = Math.max(w, h) / 900, S = 2.4 * m, R = Math.max(2, Math.round(S * 2.2)), org = Int32Array.from(reg);
+  const size = () => { const a = new Int32Array(n); for (let p = 0; p < N; p++) a[reg[p]]++; return a; }, was = size();
+  const dt = distT(reg, w, h), wide = new Float32Array(n); for (let p = 0; p < N; p++) if (dt[p] > wide[reg[p]]) wide[reg[p]] = dt[p];
+  const pull = wide.map(v => 1 + 0.9 * Math.max(0, 1 - v / (S * 2.5)));   // narrow areas hold their own
+  const off = [], g = [];
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (x * x + y * y <= R * R) { off.push(x, y); g.push(Math.exp(-(x * x + y * y) / (2 * S * S))); }
+  const sum = new Float32Array(n), hit = [];
+  for (let it = 0; it < 2; it++) {
+    const d = distT(reg, w, h), src = Int32Array.from(reg);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x; if (d[p] > R) continue;
+      for (let k = 0; k < g.length; k++) {
+        const r = src[Math.max(0, Math.min(h - 1, y + off[k*2+1])) * w + Math.max(0, Math.min(w - 1, x + off[k*2]))];
+        if (!sum[r]) hit.push(r);
+        sum[r] += g[k] * pull[r];
+      }
+      let b = src[p]; for (const r of hit) if (sum[r] > sum[b]) b = r;
+      for (const r of hit) sum[r] = 0; hit.length = 0;
+      reg[p] = b;
+    }
+  }
+  // an area that lost too much gets its old shape back
+  const now = size(); for (let p = 0; p < N; p++) if (now[org[p]] < was[org[p]] * 0.6) reg[p] = org[p];
+  // stray bits go to whatever is around them, so every area stays in one piece
+  const comp = new Int32Array(N).fill(-1), st = new Int32Array(N), len = [], own = [];
+  for (let p = 0; p < N; p++) {
+    if (comp[p] >= 0) continue;
+    const r = reg[p], c = len.length; let sp = 0, a = 0; st[sp++] = p; comp[p] = c;
+    while (sp) {
+      const q = st[--sp], x = q % w; a++;
+      for (const t of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q >= w ? q - w : -1, q < N - w ? q + w : -1]) if (t >= 0 && comp[t] < 0 && reg[t] === r) { comp[t] = c; st[sp++] = t; }
+    }
+    len.push(a); own.push(r);
+  }
+  const main = new Int32Array(n).fill(-1); for (let c = 0; c < len.length; c++) if (main[own[c]] < 0 || len[c] > len[main[own[c]]]) main[own[c]] = c;
+  const known = new Uint8Array(N); for (let p = 0; p < N; p++) if (main[reg[p]] === comp[p]) known[p] = 1;
+  spread(w, h, known, (t, p) => { reg[t] = reg[p]; });
+}
+
+// start with many fine tones, then join the most similar ones until K are left:
+// small areas such as folds keep their own tone more reliably than with K groups from the start
+function joinTones(C, samp, S, K) {
+  const g = C.map(c => ({ c: Array.from(c), n: 0 })), far = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+  for (let s = 0; s < S; s++) {
+    let b = 0, bd = Infinity;
+    for (let k = 0; k < C.length; k++) { const x = samp[s*3]-C[k][0], y = samp[s*3+1]-C[k][1], z = samp[s*3+2]-C[k][2], v = x*x + y*y + z*z; if (v < bd) { bd = v; b = k; } }
+    g[b].n++;
+  }
+  const list = g.filter(o => o.n);
+  for (;;) {
+    let bi = -1, bj = -1, bd = Infinity, near = false;
+    for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) {
+      const d = far(list[i].c, list[j].c), a = Math.sqrt(list[i].n), b = Math.sqrt(list[j].n), same = d < 5;
+      const v = same ? d : d * d * a * b / (a + b);
+      if ((same && !near) || (same === near && v < bd)) { near = same; bd = v; bi = i; bj = j; }
+    }
+    if (bi < 0 || (!near && list.length <= K)) break;
+    const p = list[bi], q = list[bj], n = p.n + q.n;
+    q.c = q.c.map((v, i) => (v * q.n + p.c[i] * p.n) / n); q.n = n; list.splice(bi, 1);
+  }
+  return list.map(o => o.c);
+}
+
 // shades that differ in the cell template but average to the same colour in the picture
 // keep that shared colour and get the light and dark steps of the template back
 function keepTones(acc, reg, rc, R, G, B) {
@@ -797,10 +862,16 @@ function analyzeShape(d, K, u = 0) {
 
   // colour clusters from a sample of blurred pixels
   const S = Math.min(N, 24000), samp = new Float32Array(S * 3);
-  for (let s = 0; s < S; s++) { const i = Math.floor(s * N / S); toLab(R[i], Gc[i], B[i], samp, s * 3); }
-  const km = kmeans(samp, S, K);
+  let from = null;
+  if (cellData) {   // only from inside the flat areas: the mixed tones along the edges are no colours of their own
+    const flat = p => { const x = p % w; for (const q of [x > 1 ? p - 2 : p, x < w - 2 ? p + 2 : p, p >= 2 * w ? p - 2 * w : p, p < N - 2 * w ? p + 2 * w : p]) if (Math.abs(R[q] - R[p]) + Math.abs(Gc[q] - Gc[p]) + Math.abs(B[q] - B[p]) > 12) return false; return true; };
+    from = []; for (let p = 0; p < N; p++) if (!line[p] && flat(p)) from.push(p);
+    if (from.length < N * 0.1) from = null;
+  }
+  for (let s = 0; s < S; s++) { const i = from ? from[Math.floor(s * from.length / S)] : Math.floor(s * N / S); toLab(R[i], Gc[i], B[i], samp, s * 3); }
+  const km = kmeans(samp, S, cellData ? Math.max(K, 72) : K);
   // flat templates have few colours: clusters that look the same would only add speckles
-  const C = cellData ? km.C.filter((c, i) => !km.C.some((o, j) => j < i && Math.hypot(c[0]-o[0], c[1]-o[1], c[2]-o[2]) < 5)) : km.C, Kc = C.length;
+  const C = cellData ? joinTones(km.C, samp, S, K) : km.C, Kc = C.length;
   const col = new Uint8Array(N), lab = new Float32Array(3);
   for (let i = 0; i < N; i++) {
     toLab(R[i], Gc[i], B[i], lab, 0);
@@ -889,14 +960,19 @@ function analyzeShape(d, K, u = 0) {
     for (let p = 0; p < N; p++) rr[p] = rootOf[reg[p]];
     const dt0 = distT(rr, w, h), maxR = new Float32Array(nr);
     for (let p = 0; p < N; p++) if (dt0[p] > maxR[rr[p]]) maxR[rr[p]] = dt0[p];
-    const thinR = 1.5 + (10 - d) * 0.35;
+    const thinR = 1.5 + (10 - d) * 0.35, strip = Math.max(w, h) / 900 * 3;
     const thin = [];
-    for (let i = 0; i < nr; i++) if (parent[i] === i && maxR[i] < thinR) thin.push(i);
+    // with a cell template also long narrow strips, compact small shapes such as eyes stay
+    for (let i = 0; i < nr; i++) if (parent[i] === i && (maxR[i] < thinR || (cellData && maxR[i] < strip && area[i] > 14 * maxR[i] * maxR[i]))) thin.push(i);
     thin.sort((a, b) => maxR[a] - maxR[b]);
     for (const a of thin) {
       if (parent[a] !== a) continue;
       let best = -1, bc = -1;
-      for (const [n, c] of adj[a]) if (c > bc) { bc = c; best = n; }
+      for (const [n, c] of adj[a]) {
+        // a strip goes to the neighbour it resembles most, not across an outline
+        const v = cellData ? c * ((lined.get(pairKey(a, n)) || 0) > c * 0.5 ? 0.3 : 1) / (6 + Math.hypot(C[rc[a]][0]-C[rc[n]][0], C[rc[a]][1]-C[rc[n]][1], C[rc[a]][2]-C[rc[n]][2])) : c;
+        if (v > bc) { bc = v; best = n; }
+      }
       if (best >= 0) merge(a, best);
     }
   }
@@ -922,6 +998,7 @@ function analyzeShape(d, K, u = 0) {
   for (let p = 0; p < N; p++) reg[p] = map[reg[p]];
   let rcol0 = new Uint8Array(R2);
   for (let i = 0; i < nr; i++) if (parent[i] === i) rcol0[newId[i]] = rc[i];
+  if (cellData) smoothAreas(reg, R2, w, h);
   if (u > 0) { const sp = splitLarge(reg, w, h, rcol0, R2, N / (20 * Math.pow(2, u - 1)), minA); rcol0 = sp.rc; R2 = sp.n; }
 
   // a flat template has few colours of its own: get the remaining ones from the picture
