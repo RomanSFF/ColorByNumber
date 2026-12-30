@@ -49,6 +49,19 @@ h1{font:800 36px/1.05 Outfit,system-ui,sans-serif;margin:0;letter-spacing:-.01em
 .seg button{min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:700}
 .seg button.on{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .seg3{grid-template-columns:1fr 1fr 1fr}.seg3 button{font-size:14px;padding:0 4px}
+.tabsBar{position:sticky;top:env(safe-area-inset-top);z-index:5;background:var(--bg);padding:8px 0;margin:-8px 0}
+.tabsBar::before{content:"";position:absolute;left:-16px;right:-16px;bottom:100%;height:calc(env(safe-area-inset-top) + 18px);background:var(--bg)}
+#picker .dlg{max-width:520px;text-align:left;max-height:88vh;padding:18px}
+#pkList{overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin:0 -6px;padding:0 6px;min-height:60px}
+.pkHead{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-weight:700}
+.pkHead button{border:0;background:none;color:var(--acc);font-weight:700;min-height:40px;padding:0 4px}
+.pkRow{display:flex;align-items:center;gap:12px;min-height:60px;padding:6px 8px;border-radius:12px;cursor:pointer}
+.pkRow:has(input:checked){background:var(--stage)}
+.pkRow input{width:24px;height:24px;accent-color:var(--acc);flex:none}
+.pkRow img{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--stage);flex:none}
+.pkRow span{display:flex;flex-direction:column;font-weight:600;line-height:1.3}
+.pkRow small{font-weight:500;color:var(--mute);font-size:13px}
+.pkRow small.warn{color:#c2410c}
 .ic{width:44px;height:44px;border-radius:12px;border:0;background:transparent;display:grid;place-items:center;flex:none}
 .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ic.on{background:var(--acc);color:#fff}
@@ -76,11 +89,13 @@ h1{font:800 36px/1.05 Outfit,system-ui,sans-serif;margin:0;letter-spacing:-.01em
     <div id="heroBox" class="hero hidden"><canvas id="heroCv"></canvas></div>
     <p id="heroTxt" class="sub hidden">Wähle ein Foto aus deiner Mediathek. Es wird in nummerierte Flächen zerlegt, die du Farbe für Farbe freilegst. Alle Vorlagen und fertigen Werke landen hier in deiner Galerie.</p>
     <label class="btn primary" for="file"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round"><path d="M12 5v14M5 12h14"/></svg>Neue Vorlage erstellen</label>
-    <label class="btn ghost" for="backupFile">Vorlage importieren</label>
-    <div class="seg seg3" role="group" aria-label="Galerie">
-      <button id="tTpl">Vorlagen</button>
-      <button id="tOpen" class="on">In Arbeit</button>
-      <button id="tDone">Fertig</button>
+    <label class="btn ghost" for="backupFile">Importieren</label>
+    <div class="tabsBar">
+      <div class="seg seg3" role="group" aria-label="Galerie">
+        <button id="tTpl">Vorlagen</button>
+        <button id="tOpen" class="on">In Arbeit</button>
+        <button id="tDone">Fertig</button>
+      </div>
     </div>
     <div id="cards" class="cards"></div>
   </div>
@@ -189,6 +204,13 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:-6px 0 0
 <input type="file" id="file" accept="image/*" multiple hidden>
 <input type="file" id="cellFile" accept="image/*" hidden>
 <input type="file" id="backupFile" accept=".json,application/json" hidden>
+<div id="picker" class="overlay fixed hidden"><div class="dlg">
+  <h2 id="pkTitle"></h2>
+  <p id="pkText"></p>
+  <div id="pkList"></div>
+  <button id="pkOk" class="btn primary"></button>
+  <button id="pkNo" class="btn ghost">Abbrechen</button>
+</div></div>
 
 <script>
 {
@@ -2058,7 +2080,7 @@ async function exportTemplate() {
 $('gMenu').addEventListener('click', () => {
   sheet('Speicher & Sicherung',
     'Deine Vorlagen und Werke liegen nur auf diesem Gerät, im Speicher dieser App. Wenn du die App vom Home-Bildschirm löschst, sind sie weg – speichere darum ab und zu eine Sicherung.' + (memOnly ? ' Achtung: Hier ist kein dauerhafter Speicher verfügbar.' : ''),
-    [{ label: 'Sicherung speichern', primary: true, fn: exportBackup }, { label: 'Alle Vorlagen exportieren', fn: () => exportTemplates() }, { label: 'Sicherung oder Vorlage laden', fn: () => $('backupFile').click() }]);
+    [{ label: 'Sicherung speichern (alles)', primary: true, fn: exportBackup }, { label: 'Auswählen & exportieren', fn: exportPicked }, { label: 'Datei importieren', fn: () => $('backupFile').click() }]);
 });
 async function exportBackup() {
   const works = await dbAll('works');
@@ -2085,27 +2107,74 @@ async function exportTemplates(ids) {
   if (!works.length) { toast('Keine Vorlagen zum Exportieren'); return; }
   await saveFile(`malen-vorlage${works.length > 1 ? 'n' : ''}-${today()}.json`, new Blob([JSON.stringify({ app: 'malen-nach-zahlen', v: 1, kind: 'templates', works, images })], { type: 'application/json' }));
 }
+// list with checkboxes, grouped like the gallery; resolves with the chosen ids, or null
+function pickWorks(title, text, okLabel, items) {
+  return new Promise(res => {
+    const groups = [['tpl', 'Vorlagen'], ['open', 'In Arbeit'], ['done', 'Fertig']];
+    const grp = w => w.finished ? 'done' : w.done > 0 ? 'open' : 'tpl';
+    $('pkTitle').textContent = title; $('pkText').textContent = text;
+    $('pkList').innerHTML = groups.map(([g, name]) => {
+      const list = items.filter(it => grp(it.w) === g); if (!list.length) return '';
+      return `<div class="pkHead"><span>${name} (${list.length})</span><button data-g="${g}">Alle</button></div>` + list.map(it => {
+        const w = it.w, thumb = typeof w.thumb === 'string' && w.thumb.startsWith('data:image/') ? w.thumb : '';
+        const pct = Math.floor((w.done / w.total) * 100) || 0;
+        const date = new Date(w.updated || w.created || Date.now()).toLocaleDateString('de-AT', { day: 'numeric', month: 'short', year: 'numeric' });
+        const status = w.finished ? 'fertig' : w.done ? pct + ' % gemalt' : (w.data && w.data.n ? w.data.n : w.total) + ' Flächen';
+        return `<label class="pkRow" data-g="${g}"><input type="checkbox" value="${esc(w.id)}"${it.checked ? ' checked' : ''}>${thumb ? `<img src="${esc(thumb)}" alt="">` : '<img alt="">'}<span>${esc(date)} · ${w.mode === 'grid' ? 'Raster' : 'Konturen'}<small>${esc(status)}</small>${it.note ? `<small class="warn">${esc(it.note)}</small>` : ''}</span></label>`;
+      }).join('');
+    }).join('');
+    const boxes = () => [...$('pkList').querySelectorAll('input')];
+    const count = () => { const n = boxes().filter(b => b.checked).length; $('pkOk').textContent = `${okLabel} (${n})`; $('pkOk').disabled = !n; $('pkOk').style.opacity = n ? 1 : .5; };
+    $('pkList').onclick = e => {
+      const b = e.target.closest('.pkHead button'); if (!b) return;
+      const bs = [...$('pkList').querySelectorAll(`.pkRow[data-g="${b.dataset.g}"] input`)], on = !bs.every(x => x.checked);
+      bs.forEach(x => x.checked = on); count();
+    };
+    $('pkList').onchange = count;
+    const done = v => { $('picker').classList.add('hidden'); res(v); };
+    $('pkOk').onclick = () => done(boxes().filter(b => b.checked).map(b => b.value));
+    $('pkNo').onclick = () => done(null);
+    count(); $('picker').classList.remove('hidden'); $('pkList').scrollTop = 0;
+  });
+}
+// export only the chosen pictures, each as it is now (with its progress)
+async function exportPicked() {
+  const works = (await dbAll('works')).sort((a, b) => b.updated - a.updated);
+  if (!works.length) { toast('Noch nichts zu exportieren'); return; }
+  const ids = await pickWorks('Exportieren', 'Wähle die Bilder, die in die Datei sollen. Angefangene und fertige Bilder behalten ihren Stand.', 'Exportieren',
+    works.map(w => ({ w, checked: !w.finished && !w.done })));
+  if (!ids) return;
+  const pick = works.filter(w => ids.includes(w.id)), images = {};
+  for (const w of pick) images[w.id] = await dbGet('images', w.id);
+  await saveFile(`malen-auswahl-${today()}.json`, new Blob([JSON.stringify({ app: 'malen-nach-zahlen', v: 1, kind: 'picked', works: pick, images })], { type: 'application/json' }));
+}
 const validWork = w => w && typeof w.id === 'string' && w.id.length < 80 && (w.mode === 'grid' || w.mode === 'shape') &&
   typeof w.filled === 'string' && Number.isFinite(w.total) && Number.isFinite(w.done) && w.data && typeof w.data === 'object';
 $('backupFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try {
-    const j = JSON.parse(await f.text());
-    if (!j || j.app !== 'malen-nach-zahlen' || !Array.isArray(j.works)) throw 0;
-    let n = 0, had = 0;
-    const tpl = j.kind === 'templates';
-    for (const w of j.works) {
-      const img = j.images && j.images[w.id];
-      if (!validWork(w) || typeof img !== 'string' || !img.startsWith('data:image/')) continue;
-      if (tpl && await dbGet('works', w.id)) { had++; continue; }   // never overwrite progress on this device
-      if (tpl) w.updated = Date.now();
-      await dbPut('images', img, w.id); await dbPut('works', w); n++;
-    }
-    if (tpl) { tab = 'tpl'; toast(n ? `${n} Vorlage${n === 1 ? '' : 'n'} importiert` : had ? 'Vorlage ist schon da' : 'Keine gültige Vorlage gefunden', 2200); }
-    else toast(`${n} Bild${n === 1 ? '' : 'er'} wiederhergestellt`, 2200);
-    renderGallery();
-  } catch (err) { toast('Das ist keine gültige Sicherung', 2200); }
+  let j;
+  try { j = JSON.parse(await f.text()); if (!j || j.app !== 'malen-nach-zahlen' || !Array.isArray(j.works)) throw 0; }
+  catch (err) { toast('Das ist keine gültige Datei', 2200); return; }
+  const tpl = j.kind === 'templates';
+  const valid = j.works.filter(w => validWork(w) && typeof (j.images && j.images[w.id]) === 'string' && j.images[w.id].startsWith('data:image/'));
+  if (!valid.length) { toast('Keine Bilder in der Datei gefunden', 2200); return; }
+  const have = new Set((await dbAll('works')).map(w => w.id));
+  const items = valid.map(w => ({ w, checked: !have.has(w.id), note: have.has(w.id) ? 'Schon vorhanden – wird als Kopie hinzugefügt' : '' }));
+  const ids = await pickWorks('Importieren', 'Wähle, was du übernehmen willst. Bilder auf diesem Gerät werden nie überschrieben.', 'Importieren', items);
+  if (!ids) return;
+  let n = 0;
+  for (const w0 of valid) {
+    if (!ids.includes(w0.id)) continue;
+    const w = { ...w0 }, img = j.images[w0.id];
+    if (have.has(w.id)) w.id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    if (tpl) w.updated = Date.now();
+    try { await dbPut('images', img, w.id); await dbPut('works', w); n++; } catch (err) {}
+  }
+  const first = valid.find(w => ids.includes(w.id));
+  tab = first ? (first.finished ? 'done' : first.done > 0 ? 'open' : 'tpl') : tab;
+  toast(`${n} Bild${n === 1 ? '' : 'er'} importiert`, 2200);
+  renderGallery();
 });
 
 /* ---------- start ---------- */
